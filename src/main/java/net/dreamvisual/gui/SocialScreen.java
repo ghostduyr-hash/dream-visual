@@ -1,0 +1,283 @@
+/*
+ * This file is part of Dream Visual, a fork of Arcanic Visuals (https://github.com/arcanic-su/arcanic)
+ *
+ * Copyright (c) 2026 Arcanic
+ *
+ * Dream Visual is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Dream Visual is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Dream Visual. If not, see <https://www.gnu.org/licenses/>.
+ */
+package net.dreamvisual.gui;
+
+import net.dreamvisual.core.DreamAccount;
+import net.dreamvisual.core.DreamAccount.State;
+import net.dreamvisual.core.Lang;
+import net.dreamvisual.core.Theme;
+import net.dreamvisual.core.UiSound;
+import net.dreamvisual.gui.PromptScreen.Kit;
+import net.dreamvisual.render.Anim;
+import net.dreamvisual.render.Px;
+import net.dreamvisual.render.Px.Weight;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
+
+/** Dream Visual Social: the account card over the title screen, drawn like the module settings card. */
+public final class SocialScreen extends Screen {
+    private static final int DANGER = 0xFFFF5C72;
+
+    private final Screen parent;
+    private final Anim anim = new Anim();
+    private State shownState;
+    private boolean shownPremium;
+    private Kit k = new Kit();
+    private int cx, cy, cw, ch;
+    // offsets from the top of the card; -1 when the part is not shown
+    private int head, whoY, noteY, goY, outY;
+
+    public SocialScreen(Screen parent) {
+        super(Component.literal("Dream Visual Social"));
+        this.parent = parent;
+        anim.set("open", 0);
+        DreamAccount.refresh();
+    }
+
+    @Override
+    protected void init() {
+        shownState = DreamAccount.state();
+        shownPremium = DreamAccount.premium();
+        k = new Kit();
+        cw = k.S(300);
+        layout();
+    }
+
+    /** Header, the account row, the note, then signing in or out; 10 px between parts. */
+    private void layout() {
+        int gap = k.S(10);
+        head = k.S(58);
+        int y = head + k.S(12);
+        whoY = y;
+        y += k.S(44) + k.S(12);
+        noteY = goY = outY = -1;
+        if (!DreamAccount.note().isEmpty()) {
+            noteY = y;
+            y += k.S(16) + gap;
+        }
+        if (shownState == State.SIGNED_IN) {
+            outY = y;
+            y += k.S(36);
+        } else {
+            goY = y;
+            y += k.S(34);
+        }
+        ch = y + k.S(outY >= 0 ? 8 : 18);
+        cx = (Px.width() - cw) / 2;
+        cy = (Px.height() - ch) / 2;
+    }
+
+    private String goLabel() {
+        return switch (shownState) {
+            case WAITING -> "Отменить вход";
+            case LOADING -> "Загрузка…";
+            default -> "Войти через сайт";
+        };
+    }
+
+    private void go() {
+        if (shownState == State.LOADING) return;
+        DreamAccount.signIn(); // (a second call while waiting cancels the sign-in)
+        UiSound.play("click");
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent e, boolean dbl) {
+        double mx = Px.px(e.x()), my = Px.px(e.y());
+        if (!Kit.in(mx, my, cx, cy, cw, ch)) {
+            onClose();
+            return true;
+        }
+        int x = cx + k.S(18), w = cw - k.S(36);
+        if (e.button() == 0) {
+            if (goY >= 0 && Kit.in(mx, my, x, cy + goY, w, k.S(34))) {
+                go();
+                return true;
+            }
+            if (outY >= 0 && Kit.in(mx, my, x, cy + outY, w, k.S(36))) {
+                DreamAccount.signOut();
+                UiSound.play("click");
+                return true;
+            }
+        }
+        return super.mouseClicked(e, dbl);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
+            if (goY >= 0) go();
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
+    @Override
+    public void onClose() {
+        if (DreamAccount.state() == State.WAITING) DreamAccount.signIn(); // (a second call cancels the sign-in)
+        Minecraft.getInstance().setScreen(parent);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics g, int mx, int my, float delta) {
+        if (parent != null) parent.render(g, -1, -1, delta);
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mx, int my, float delta) {
+        if (DreamAccount.state() != shownState || DreamAccount.premium() != shownPremium) init();
+        layout(); // the note comes and goes
+        renderBackground(g, mx, my, delta);
+        g.nextStratum();
+        anim.frame();
+        float open = anim.to("open", 1, 15);
+        int px = (int) Px.px(mx), py = (int) Px.px(my);
+        int x = cx + k.S(18), w = cw - k.S(36);
+        boolean signedIn = shownState == State.SIGNED_IN;
+        Px.begin(g);
+        float old = Px.fade;
+        try {
+            Px.fade = open;
+            Px.rect(g, 0, 0, Px.width(), Px.height(), Kit.SCRIM);
+            int top = cy + Math.round(k.S(8) * (1 - Style.ease(open)));
+            k.card(g, cx, top, cw, ch);
+            String sub = signedIn
+                    ? "Косметика и эмоции других игроков"
+                    : shownState == State.WAITING
+                            ? "Ждём вход в браузере"
+                            : "Войди, чтобы видеть косметику других игроков";
+            k.header(g, x, top, w, "Dream Visual Social", Lang.tr(sub), head);
+
+            // the account: a round letter, the login and the plan on the right
+            int ay = top + whoY, ah = k.S(44), av = k.S(34), avy = ay + (ah - av) / 2;
+            int acc = Style.acc();
+            Px.round(g, x, avy, av, av, av / 2, Px.a(acc, Kit.light() ? 34 : 52));
+            String name = DreamAccount.name();
+            if (signedIn && !name.isEmpty())
+                Px.textCenter(
+                        g,
+                        name.substring(0, 1).toUpperCase(),
+                        x + av / 2,
+                        avy + (av - k.S(15)) / 2,
+                        Weight.SEMIBOLD,
+                        k.S(15),
+                        Style.accText());
+            else Style.glyph(g, "user", x + (av - k.S(16)) / 2, avy + (av - k.S(16)) / 2, k.S(16), Style.accText());
+            int tx = x + av + k.S(12), textW = x + w - tx;
+            if (signedIn) {
+                String plan = DreamAccount.planName().toUpperCase();
+                int pw = Px.textWidth(plan, Weight.SEMIBOLD, k.S(11)) + k.S(16), ph = k.S(22);
+                int ppx = x + w - pw, ppy = ay + (ah - ph) / 2;
+                Px.round(
+                        g,
+                        ppx,
+                        ppy,
+                        pw,
+                        ph,
+                        k.S(5),
+                        shownPremium ? Px.a(Theme.accent(), Kit.light() ? 26 : 40) : Kit.inset(false));
+                Px.outline(
+                        g,
+                        ppx,
+                        ppy,
+                        pw,
+                        ph,
+                        k.S(5),
+                        shownPremium ? acc : Px.a(Kit.T().text(), Kit.light() ? 30 : 16));
+                Px.textCenter(
+                        g,
+                        plan,
+                        ppx + pw / 2,
+                        ppy + (ph - k.S(11)) / 2,
+                        Weight.SEMIBOLD,
+                        k.S(11),
+                        shownPremium ? Style.accText() : Kit.T().text());
+                textW -= pw + k.S(10);
+            }
+            String who =
+                    signedIn ? name : Lang.tr(shownState == State.WAITING ? "Ждём вход в браузере" : "Не подключён");
+            Px.text(
+                    g,
+                    Px.ellipsize(who, Weight.SEMIBOLD, k.S(14), textW),
+                    tx,
+                    ay + k.S(5),
+                    Weight.SEMIBOLD,
+                    k.S(14),
+                    Kit.T().text());
+            Px.text(
+                    g,
+                    Px.ellipsize(Lang.tr("Аккаунт Dream Visual"), Weight.MEDIUM, k.S(11), textW),
+                    tx,
+                    ay + k.S(26),
+                    Weight.MEDIUM,
+                    k.S(11),
+                    Kit.dim());
+
+            if (noteY >= 0)
+                Px.text(
+                        g,
+                        Px.ellipsize(Lang.tr(DreamAccount.note()), Weight.MEDIUM, k.S(12), w),
+                        x,
+                        top + noteY + k.S(2),
+                        Weight.MEDIUM,
+                        k.S(12),
+                        DreamAccount.noteBad() ? DANGER : Style.accText());
+
+            if (goY >= 0)
+                k.button(
+                        g,
+                        Lang.tr(goLabel()),
+                        x,
+                        top + goY,
+                        w,
+                        shownState != State.LOADING,
+                        Kit.in(px, py, x, cy + goY, w, k.S(34)),
+                        anim,
+                        "go");
+
+            // signing out sits under a hairline, like the key row at the bottom of a module card
+            if (outY >= 0) {
+                int oy = top + outY, oh = k.S(36);
+                Px.rect(g, x, oy, w, Math.max(1, k.S(1)), Kit.hair());
+                float hk = anim.to("out", Kit.in(px, py, x, cy + outY, w, oh) ? 1 : 0, 20);
+                Px.text(
+                        g,
+                        Lang.tr("Выйти из аккаунта"),
+                        x,
+                        oy + (oh - k.S(13)) / 2,
+                        Weight.MEDIUM,
+                        k.S(13),
+                        Px.mix(Kit.T().muted(), DANGER, hk));
+            }
+        } finally {
+            Px.fade = old;
+            Px.end(g);
+        }
+    }
+}

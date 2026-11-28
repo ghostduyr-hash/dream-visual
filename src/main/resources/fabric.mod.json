@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "dreamvisual",
+  "version": "${version}",
+  "name": "Dream Visual",
+  "description": "Визуальный клиент Dream Visual: меню, HUD, эффекты ударов, следы, прицел и анимации рук. Только визуал — механика боя не меняется.",
+  "authors": ["Dream Visual"],
+  "contributors": ["Arcanic (original Arcanic Visuals, https://github.com/arcanic-su/arcanic)"],
+  "license": "GPL-3.0-or-later",
+  "icon": "assets/dreamvisual/icon.png",
+  "environment": "client",
+  "entrypoints": { "client": ["net.dreamvisual.DreamVisual"] },
+  "mixins": ["dreamvisual.mixins.json"],
+  "depends": { "fabricloader": ">=0.17.0", "minecraft": "~1.21.11", "java": ">=21", "fabric-api": "*" }
+}

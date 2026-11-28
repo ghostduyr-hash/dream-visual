@@ -1,0 +1,378 @@
+{
+ "ui.click": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/click",
+    "stream": false
+   }
+  ]
+ },
+ "ui.hover": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/hover",
+    "stream": false
+   }
+  ]
+ },
+ "ui.tick": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/tick",
+    "stream": false
+   }
+  ]
+ },
+ "ui.toggle_on": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/toggle_on",
+    "stream": false
+   }
+  ]
+ },
+ "ui.toggle_off": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/toggle_off",
+    "stream": false
+   }
+  ]
+ },
+ "ui.open": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/open",
+    "stream": false
+   }
+  ]
+ },
+ "ui.close": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/close",
+    "stream": false
+   }
+  ]
+ },
+ "ui.page": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/page",
+    "stream": false
+   }
+  ]
+ },
+ "ui.pop": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/pop",
+    "stream": false
+   }
+  ]
+ },
+ "ui.select": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/select",
+    "stream": false
+   }
+  ]
+ },
+ "ui.grab": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/grab",
+    "stream": false
+   }
+  ]
+ },
+ "ui.drop": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/drop",
+    "stream": false
+   }
+  ]
+ },
+ "ui.type": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/type",
+    "stream": false
+   }
+  ]
+ },
+ "ui.reset": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/reset",
+    "stream": false
+   }
+  ]
+ },
+ "ui.charge": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/charge",
+    "stream": false
+   }
+  ]
+ },
+ "ui.drain": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/drain",
+    "stream": false
+   }
+  ]
+ },
+ "ui.tab": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/tab",
+    "stream": false
+   }
+  ]
+ },
+ "kill.what_a_kill": {
+  "sounds": [
+   {
+    "name": "dreamvisual:kill/what_a_kill",
+    "stream": false
+   }
+  ]
+ },
+ "kill.excellent": {
+  "sounds": [
+   {
+    "name": "dreamvisual:kill/excellent",
+    "stream": false
+   }
+  ]
+ },
+ "kill.godlike": {
+  "sounds": [
+   {
+    "name": "dreamvisual:kill/godlike",
+    "stream": false
+   }
+  ]
+ },
+ "hit.pop": {
+  "sounds": [
+   {
+    "name": "dreamvisual:hit/pop",
+    "stream": false
+   }
+  ]
+ },
+ "hit.click": {
+  "sounds": [
+   {
+    "name": "dreamvisual:hit/click",
+    "stream": false
+   }
+  ]
+ },
+ "hit.bell": {
+  "sounds": [
+   {
+    "name": "dreamvisual:hit/bell",
+    "stream": false
+   }
+  ]
+ },
+ "hit.bubble": {
+  "sounds": [
+   {
+    "name": "dreamvisual:hit/bubble",
+    "stream": false
+   }
+  ]
+ },
+ "hit.punch": {
+  "sounds": [
+   {
+    "name": "dreamvisual:hit/punch",
+    "stream": false
+   }
+  ]
+ },
+ "hit.crystal": {
+  "sounds": [
+   {
+    "name": "dreamvisual:hit/crystal",
+    "stream": false
+   }
+  ]
+ },
+ "hit.coin": {
+  "sounds": [
+   {
+    "name": "dreamvisual:hit/coin",
+    "stream": false
+   }
+  ]
+ },
+ "hit.wood": {
+  "sounds": [
+   {
+    "name": "dreamvisual:hit/wood",
+    "stream": false
+   }
+  ]
+ },
+ "hit.gamesense": {
+  "sounds": [
+   {
+    "name": "dreamvisual:hit/gamesense",
+    "stream": false
+   }
+  ]
+ },
+ "hit.neverlose": {
+  "sounds": [
+   {
+    "name": "dreamvisual:hit/neverlose",
+    "stream": false
+   }
+  ]
+ },
+ "impact.railgun_equip": {
+  "sounds": [
+   {
+    "name": "dreamvisual:impact/railgun_equip",
+    "stream": false
+   }
+  ]
+ },
+ "impact.railgun_scope_on": {
+  "sounds": [
+   {
+    "name": "dreamvisual:impact/railgun_scope_on",
+    "stream": false
+   }
+  ]
+ },
+ "ui.unlock": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/unlock",
+    "stream": false
+   }
+  ]
+ },
+ "ui.lock": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/lock",
+    "stream": false
+   }
+  ]
+ },
+ "ui.interact_open": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/interact_open",
+    "stream": false
+   }
+  ]
+ },
+ "ui.interact_close": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/interact_close",
+    "stream": false
+   }
+  ]
+ },
+ "ui.interact_hover": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/interact_hover",
+    "stream": false
+   }
+  ]
+ },
+ "ui.interact_pick": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/interact_pick",
+    "stream": false
+   }
+  ]
+ },
+ "ui.friend_request": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/friend_request",
+    "stream": false
+   }
+  ]
+ },
+ "ui.friend_accept": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/friend_accept",
+    "stream": false
+   }
+  ]
+ },
+ "ui.friend_online": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/friend_online",
+    "stream": false
+   }
+  ]
+ },
+ "ui.friend_sent": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/friend_sent",
+    "stream": false
+   }
+  ]
+ },
+ "ui.ping_location": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/ping_location",
+    "stream": false
+   }
+  ]
+ },
+ "ui.ping_enemy": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/ping_enemy",
+    "stream": false
+   }
+  ]
+ },
+ "ui.ping_loot": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/ping_loot",
+    "stream": false
+   }
+  ]
+ },
+ "ui.ping_danger": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/ping_danger",
+    "stream": false
+   }
+  ]
+ },
+ "ui.ping_ack": {
+  "sounds": [
+   {
+    "name": "dreamvisual:ui/ping_ack",
+    "stream": false
+   }
+  ]
+ }
+}

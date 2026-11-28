@@ -1,0 +1,975 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dream Visual — визуальный клиент для Minecraft 1.21.11</title>
+<meta name="description" content="Dream Visual — визуальный клиент для Minecraft Java 1.21.11: живая погода, времена года, туман, следы, эффекты ударов и единый интерфейс.">
+<meta name="theme-color" content="#030407">
+<link rel="icon" href="logo/dream_logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-top: #030407;
+    --bg-bottom: #020306;
+    --panel: #0E0F13;
+    --panel-2: #121318;
+    --btn-dark: #1A1B21;
+    --line: rgba(255, 255, 255, 0.11);
+    --line-soft: rgba(255, 255, 255, 0.06);
+    --accent: #4F8DFF;
+    --rim: #A8CCFF;
+    --halo: #2D6BFF;
+    --text: #EDEDF2;
+    --text-2: #9C9EA8;
+    --text-3: #5F616B;
+    --light-btn: #E9EAF0;
+    --light-btn-text: #0B0C10;
+    --radius: 12px;
+    --radius-sm: 10px;
+    --wrap: 1120px;
+    --gutter: 24px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%) fixed;
+    background-color: var(--bg-bottom);
+    color: var(--text);
+    font-family: "Manrope", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  img { max-width: 100%; display: block; }
+  a { color: inherit; text-decoration: none; }
+  ::selection { background: rgba(79, 141, 255, 0.35); color: #fff; }
+
+  #stars {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
+  .page { position: relative; z-index: 1; }
+
+  .wrap {
+    width: 100%;
+    max-width: calc(var(--wrap) + var(--gutter) * 2);
+    margin: 0 auto;
+    padding: 0 var(--gutter);
+  }
+
+  /* ---------- Buttons ---------- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: 46px;
+    padding: 0 22px;
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background-color .2s ease, border-color .2s ease, transform .2s ease, color .2s ease;
+    white-space: nowrap;
+  }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  .btn-light { background: var(--light-btn); color: var(--light-btn-text); }
+  .btn-light:hover { background: #FFFFFF; }
+  .btn-dark { background: var(--btn-dark); color: var(--text); border-color: var(--line); }
+  .btn-dark:hover { background: #22232A; border-color: rgba(255,255,255,0.18); }
+  .btn:active { transform: translateY(1px); }
+  .btn:focus-visible, a:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  .btn-sm { height: 38px; padding: 0 16px; font-size: 14px; }
+
+  /* ---------- Nav ---------- */
+  .nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 20;
+    transition: background-color .3s ease, border-color .3s ease;
+    border-bottom: 1px solid transparent;
+  }
+  .nav.scrolled {
+    background: rgba(3, 4, 7, 0.86);
+    border-bottom-color: var(--line-soft);
+  }
+  .nav-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 64px;
+    gap: 16px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    font-size: 14px;
+    text-transform: uppercase;
+  }
+  .brand img { width: 30px; height: 30px; }
+  .brand span b { color: var(--text-2); font-weight: 600; }
+  .nav-links { display: flex; gap: 28px; font-size: 14px; color: var(--text-2); font-weight: 600; }
+  .nav-links a { transition: color .2s ease; }
+  .nav-links a:hover { color: var(--text); }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    position: relative;
+    min-height: 100vh;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 96px var(--gutter) 22vh;
+    overflow: hidden;
+  }
+  .logo-stage {
+    position: relative;
+    width: clamp(150px, 22vw, 230px);
+    aspect-ratio: 1;
+    perspective: 900px;
+    animation: float 7s ease-in-out infinite;
+    margin-bottom: 8px;
+  }
+  .logo-stage::before {
+    content: "";
+    position: absolute;
+    inset: 12%;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(79, 141, 255, 0.28) 0%, rgba(45, 107, 255, 0.08) 45%, transparent 70%);
+    filter: blur(18px);
+  }
+  .logo-stage img {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    animation: spin 22s linear infinite;
+    transform-style: preserve-3d;
+  }
+  @keyframes spin {
+    from { transform: rotateY(0deg); }
+    to   { transform: rotateY(360deg); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-12px); }
+  }
+
+  .dream {
+    margin: 8px 0 0;
+    font-size: clamp(64px, 15vw, 188px);
+    font-weight: 800;
+    line-height: 0.95;
+    letter-spacing: 0.16em;
+    padding-left: 0.16em; /* компенсирует трекинг справа */
+    color: transparent;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(3, 4, 7, 0.92) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(90deg, rgba(3, 4, 7, 0.92) 0 1px, transparent 1px 4px),
+      linear-gradient(180deg, #F6F7FB 0%, #DCE3F3 55%, #9FB4DC 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    user-select: none;
+  }
+  .tagline {
+    margin: 18px 0 0;
+    color: var(--text-2);
+    font-size: clamp(14px, 1.6vw, 17px);
+    font-weight: 600;
+    letter-spacing: 0.24em;
+    text-transform: lowercase;
+  }
+  .tagline i { font-style: normal; color: var(--text-3); margin: 0 0.4em; }
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 36px;
+  }
+
+  .planet {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 100%;
+    height: 22vh;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .planet::before {
+    /* сама планета: огромный круг, видна только верхняя дуга */
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 34%;
+    width: max(260vw, 2400px);
+    aspect-ratio: 1;
+    transform: translateX(-50%);
+    border-radius: 50%;
+    background:
+      radial-gradient(closest-side, #020306 97%, rgba(16, 32, 70, 0.9) 99.2%, rgba(45, 107, 255, 0.0) 100%);
+    border-top: 1.5px solid var(--rim);
+    box-shadow:
+      0 0 2px 0 rgba(168, 204, 255, 0.9),
+      0 -2px 18px 2px rgba(79, 141, 255, 0.55),
+      0 -10px 70px 12px rgba(45, 107, 255, 0.28),
+      0 -30px 160px 40px rgba(45, 107, 255, 0.12),
+      inset 0 18px 50px -10px rgba(79, 141, 255, 0.35);
+  }
+  .planet::after {
+    /* мягкий ореол над краем */
+    content: "";
+    position: absolute;
+    left: 10%; right: 10%;
+    top: 10%;
+    height: 60%;
+    background: radial-gradient(ellipse at 50% 70%, rgba(45, 107, 255, 0.22), transparent 65%);
+    filter: blur(30px);
+  }
+
+  .scroll-hint {
+    position: absolute;
+    bottom: 26px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    color: var(--text-3);
+    font-size: 12px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .scroll-hint span {
+    width: 1px; height: 26px;
+    background: linear-gradient(180deg, transparent, var(--rim));
+    animation: hint 2.6s ease-in-out infinite;
+  }
+  @keyframes hint {
+    0%, 100% { opacity: .25; transform: scaleY(.6); transform-origin: top; }
+    50% { opacity: 1; transform: scaleY(1); }
+  }
+
+  /* ---------- Sections ---------- */
+  section.block { padding: 120px 0; position: relative; }
+  .section-head { max-width: 640px; margin-bottom: 48px; }
+  .eyebrow {
+    display: inline-block;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+  h2 {
+    margin: 0;
+    font-size: clamp(30px, 4.2vw, 46px);
+    line-height: 1.08;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .lead { margin: 16px 0 0; color: var(--text-2); font-size: 17px; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  /* Features */
+  .features {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .feature {
+    padding: 24px 22px 26px;
+    transition: border-color .25s ease, background-color .25s ease;
+  }
+  .feature:hover { border-color: rgba(168, 204, 255, 0.28); background: var(--panel-2); }
+  .feature.wide, .feature.half { grid-column: span 2; }
+  .icon {
+    width: 42px; height: 42px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: #15171D;
+    border: 1px solid var(--line);
+    color: var(--rim);
+    margin-bottom: 18px;
+  }
+  .icon svg { width: 20px; height: 20px; }
+  .feature h3 { margin: 0 0 6px; font-size: 17px; font-weight: 700; letter-spacing: -0.005em; }
+  .feature p { margin: 0; color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  .chip {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: #121318;
+  }
+
+  /* Screenshots */
+  .shots {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .shot { overflow: hidden; }
+  .shot-frame {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    background:
+      radial-gradient(120% 80% at 50% 120%, rgba(45, 107, 255, 0.16), transparent 60%),
+      linear-gradient(180deg, #0B0C10, #08090C);
+    border-bottom: 1px solid var(--line);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+  .shot-frame::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+    background-size: 32px 32px;
+    mask-image: radial-gradient(ellipse at center, #000 30%, transparent 80%);
+    -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 80%);
+  }
+  .shot-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .placeholder {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-3);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .placeholder svg { width: 30px; height: 30px; color: #3A3D47; }
+  .shot-cap {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 14px 18px;
+  }
+  .shot-cap b { font-weight: 700; font-size: 15px; }
+  .shot-cap span { color: var(--text-3); font-size: 13px; }
+
+  /* Install */
+  .install-grid {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr;
+    gap: 14px;
+    align-items: stretch;
+  }
+  .steps { display: grid; gap: 14px; counter-reset: step; }
+  .step {
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    gap: 18px;
+    padding: 22px;
+    align-items: start;
+  }
+  .num {
+    width: 52px; height: 52px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 20px;
+    color: var(--text);
+    background: #15171D;
+    border: 1px solid var(--line);
+    font-variant-numeric: tabular-nums;
+  }
+  .step h3 { margin: 2px 0 4px; font-size: 17px; font-weight: 700; }
+  .step p { margin: 0; color: var(--text-2); font-size: 14.5px; }
+  code {
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 0.88em;
+    color: var(--rim);
+    background: #15171D;
+    border: 1px solid var(--line-soft);
+    padding: 1px 6px;
+    border-radius: 6px;
+    word-break: break-word;
+  }
+  .req { padding: 26px; display: flex; flex-direction: column; }
+  .req h3 { margin: 0 0 18px; font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--text-2); font-weight: 700; }
+  .req ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+  .req li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line-soft);
+    font-size: 15px;
+  }
+  .req li:first-child { border-top: 0; padding-top: 0; }
+  .req li span { color: var(--text-2); }
+  .req li b { font-weight: 700; text-align: right; }
+  .req .btn { margin-top: auto; width: 100%; }
+  .req .note { color: var(--text-3); font-size: 13px; margin: 18px 0 18px; }
+
+  /* FAQ */
+  .faq { display: grid; gap: 10px; max-width: 820px; }
+  .faq details { overflow: hidden; transition: border-color .2s ease; }
+  .faq details[open] { border-color: rgba(168, 204, 255, 0.22); }
+  .faq summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 20px 22px;
+    font-weight: 700;
+    font-size: 16px;
+  }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq .plus {
+    position: relative;
+    width: 14px; height: 14px; flex: none;
+  }
+  .faq .plus::before, .faq .plus::after {
+    content: "";
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 14px; height: 1.5px;
+    background: var(--text-2);
+    transform: translate(-50%, -50%);
+    transition: transform .3s ease, background-color .3s ease;
+  }
+  .faq .plus::after { transform: translate(-50%, -50%) rotate(90deg); }
+  .faq details[open] .plus::after { transform: translate(-50%, -50%) rotate(0deg); }
+  .faq details[open] .plus::before { background: var(--rim); }
+  .faq .answer {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows .35s ease;
+  }
+  .faq details[open] .answer { grid-template-rows: 1fr; }
+  .faq .answer > div { overflow: hidden; }
+  .faq .answer p { margin: 0; padding: 0 22px 22px; color: var(--text-2); font-size: 15px; max-width: 680px; }
+
+  /* CTA band */
+  .cta {
+    padding: 56px 32px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .cta::before {
+    content: "";
+    position: absolute;
+    left: 50%; bottom: -1px;
+    width: 140%; height: 1px;
+    transform: translateX(-50%);
+    background: linear-gradient(90deg, transparent, var(--rim), transparent);
+    box-shadow: 0 0 22px 2px rgba(79, 141, 255, 0.45);
+  }
+  .cta h2 { font-size: clamp(26px, 3.4vw, 38px); }
+  .cta p { color: var(--text-2); margin: 12px 0 28px; }
+  .cta .hero-actions { margin-top: 0; }
+
+  /* Footer */
+  footer {
+    border-top: 1px solid var(--line-soft);
+    padding: 36px 0 44px;
+    margin-top: 40px;
+  }
+  .foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .foot-left { display: flex; align-items: center; gap: 12px; color: var(--text-2); font-size: 14px; }
+  .foot-left img { width: 26px; height: 26px; }
+  .foot-left i { font-style: normal; color: var(--text-3); margin: 0 4px; }
+  .socials { display: flex; gap: 10px; }
+  .socials a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--btn-dark);
+    color: var(--text-2);
+    font-size: 14px;
+    font-weight: 600;
+    transition: color .2s ease, border-color .2s ease;
+  }
+  .socials a:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+  .socials svg { width: 16px; height: 16px; }
+
+  /* Reveal */
+  .reveal {
+    opacity: 0;
+    transform: translateY(22px);
+    transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1);
+    transition-delay: var(--d, 0s);
+  }
+  .reveal.in { opacity: 1; transform: none; }
+  .no-js .reveal { opacity: 1; transform: none; }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 1000px) {
+    .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .feature.half { grid-column: auto; }
+    .install-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .nav-links { display: none; }
+  }
+  @media (max-width: 640px) {
+    :root { --gutter: 16px; }
+    section.block { padding: 80px 0; }
+    .features, .shots { grid-template-columns: 1fr; }
+    .feature.wide { grid-column: auto; }
+    .hero { padding-bottom: 20vh; }
+    .hero-actions .btn { flex: 1 1 0; min-width: 0; }
+    .dream { letter-spacing: 0.1em; padding-left: 0.1em; }
+    .tagline { letter-spacing: 0.16em; }
+    .step { grid-template-columns: 44px 1fr; gap: 14px; padding: 18px; }
+    .num { width: 44px; height: 44px; font-size: 18px; }
+    .faq summary { padding: 18px; font-size: 15px; }
+    .faq .answer p { padding: 0 18px 18px; }
+    .cta { padding: 44px 18px; }
+    .foot { flex-direction: column; align-items: flex-start; }
+    .brand span b { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .logo-stage, .logo-stage img, .scroll-hint span { animation: none; }
+    .reveal { opacity: 1; transform: none; transition: none; }
+    .faq .answer { transition: none; }
+  }
+</style>
+</head>
+<body class="no-js">
+<canvas id="stars" aria-hidden="true"></canvas>
+
+<div class="page">
+  <!-- Навигация -->
+  <header class="nav" id="nav">
+    <div class="wrap nav-inner">
+      <a href="#top" class="brand" aria-label="Dream Visual — наверх">
+        <img src="logo/dream_logo.png" alt="" width="30" height="30">
+        <span>Dream <b>Visual</b></span>
+      </a>
+      <nav class="nav-links" aria-label="Разделы">
+        <a href="#features">Возможности</a>
+        <a href="#screens">Скриншоты</a>
+        <a href="#install">Установка</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <a href="#" class="btn btn-light btn-sm">Скачать</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- 1. Hero -->
+    <section class="hero">
+      <div class="logo-stage">
+        <img src="logo/dream_logo.png" alt="Логотип Dream Visual — стеклянная буква D с гирляндой огоньков" width="230" height="230">
+      </div>
+      <h1 class="dream" aria-label="Dream">DREAM</h1>
+      <p class="tagline">визуальный клиент <i>·</i> 1.21.11</p>
+      <div class="hero-actions">
+        <a href="#" class="btn btn-light">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          Скачать
+        </a>
+        <a href="#features" class="btn btn-dark">Возможности</a>
+      </div>
+
+      <div class="planet" aria-hidden="true"></div>
+      <a href="#features" class="scroll-hint" aria-label="Листать вниз">листай<span></span></a>
+    </section>
+
+    <!-- 2. Возможности -->
+    <section class="block" id="features">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">Возможности</span>
+          <h2>Мир, который хочется рассматривать</h2>
+          <p class="lead">Погода, времена года, следы и эффекты — каждый модуль настраивается отдельно и выглядит в одном стиле.</p>
+        </div>
+
+        <div class="features">
+          <article class="card feature wide reveal">
+            <div class="icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 17H7a4.5 4.5 0 1 1 1.1-8.86A5.5 5.5 0 0 1 18.5 9.5 3.75 3.75 0 0 1 17.5 17Z"/><path d="m12 13-2 4h3l-2 4"/></svg>
+            </div>
+            <h3>Ambience</h3>
+            <p>Реалистичная погода и времена года: листопад осенью, снег, который ложится на блоки зимой.</p>
+            <div class="chips">
+              <span class="chip">гроза с ветвистыми молниями</span>
+              <span class="chip">запаздывающий гром</span>
+              <span class="chip">метель</span>
+              <span class="chip">песчаная буря</span>
+              <span class="chip">пепел</span>
+              <span class="chip">метеоры</span>
+              <span class="chip">светлячки</span>
+            </div>
+          </article>
+
+          <article class="card feature reveal" style="--d:.06s">
+            <div class="icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8h13a3 3 0 1 0-3-3"/><path d="M3 12h17"/><path d="M3 16h11a3 3 0 1 1-3 3"/></svg>
+            </div>
+            <h3>Туман</h3>
+            <p>25+ цветов, «Тема», «Радуга» и свой цвет — отдельно для каждого сезона.</p>
+          </article>
+
+          <article class="card feature reveal" style="--d:.12s">
+            <div class="icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19c4-1 6-4 8-8s4-6 8-7"/><circle cx="6" cy="14" r="1"/><circle cx="10" cy="17.5" r=".8"/><circle cx="14" cy="6" r="1"/><circle cx="18" cy="10" r=".8"/></svg>
+            </div>
+            <h3>Trails</h3>
+            <p>31 режим следа за игроком, у каждой темы свои 3D-частицы.</p>
+          </article>
+
+          <article class="card feature wide reveal">
+            <div class="icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/></svg>
+            </div>
+            <h3>Swing</h3>
+            <p>Эффект удара мечом или топором с 3D-частицами под выбранную тему.</p>
+            <div class="chips">
+              <span class="chip">кристаллы</span>
+              <span class="chip">сердца</span>
+              <span class="chip">звёзды</span>
+              <span class="chip">лепестки</span>
+              <span class="chip">искры</span>
+              <span class="chip">и другие</span>
+            </div>
+          </article>
+
+          <article class="card feature reveal" style="--d:.06s">
+            <div class="icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3.2"/><path d="M6 21v-2a6 6 0 0 1 12 0v2" stroke-dasharray="2.2 2.6"/></svg>
+            </div>
+            <h3>Анимация смерти</h3>
+            <p>Персонаж не падает, а плавно растворяется в воздухе.</p>
+          </article>
+
+          <article class="card feature reveal" style="--d:.12s">
+            <div class="icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h4"/><path d="M12 17h8"/><circle cx="10" cy="17" r="2"/></svg>
+            </div>
+            <h3>Частицы</h3>
+            <p>Размер и количество настраиваются у каждого модуля.</p>
+          </article>
+
+          <article class="card feature half reveal">
+            <div class="icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><path d="M12.5 9h5"/><path d="M12.5 13h3.5"/></svg>
+            </div>
+            <h3>Click GUI</h3>
+            <p>Единый стиль и память: открывается там, где ты остановился.</p>
+          </article>
+
+          <article class="card feature half reveal" style="--d:.06s">
+            <div class="icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.4 2.4 3.4 5.3 3.4 8.5s-1 6.1-3.4 8.5c-2.4-2.4-3.4-5.3-3.4-8.5s1-6.1 3.4-8.5Z"/></svg>
+            </div>
+            <h3>Своё меню</h3>
+            <p>Главное меню, загрузка, выбор миров и серверов — всё в одном стиле.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Скриншоты -->
+    <section class="block" id="screens">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">Скриншоты</span>
+          <h2>Как это выглядит в игре</h2>
+        </div>
+
+        <div class="shots">
+          <!-- Замените .placeholder на <img src="screens/menu.png" alt="..."> -->
+          <figure class="card shot reveal" style="margin:0">
+            <div class="shot-frame">
+              <div class="placeholder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>
+                1920 × 1080
+              </div>
+            </div>
+            <figcaption class="shot-cap"><b>Главное меню</b><span>космос и край планеты</span></figcaption>
+          </figure>
+          <figure class="card shot reveal" style="margin:0;--d:.08s">
+            <div class="shot-frame">
+              <div class="placeholder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>
+                1920 × 1080
+              </div>
+            </div>
+            <figcaption class="shot-cap"><b>Погода</b><span>гроза и метель</span></figcaption>
+          </figure>
+          <figure class="card shot reveal" style="margin:0">
+            <div class="shot-frame">
+              <div class="placeholder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>
+                1920 × 1080
+              </div>
+            </div>
+            <figcaption class="shot-cap"><b>Trails</b><span>след за игроком</span></figcaption>
+          </figure>
+          <figure class="card shot reveal" style="margin:0;--d:.08s">
+            <div class="shot-frame">
+              <div class="placeholder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>
+                1920 × 1080
+              </div>
+            </div>
+            <figcaption class="shot-cap"><b>Click GUI</b><span>все модули в одном окне</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Установка -->
+    <section class="block" id="install">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">Установка</span>
+          <h2>Три шага до запуска</h2>
+        </div>
+
+        <div class="install-grid">
+          <ol class="steps" style="margin:0;padding:0;list-style:none">
+            <li class="card step reveal">
+              <div class="num">1</div>
+              <div>
+                <h3>Скачай</h3>
+                <p>Возьми последнюю версию <code>.jar</code> по кнопке «Скачать».</p>
+              </div>
+            </li>
+            <li class="card step reveal" style="--d:.06s">
+              <div class="num">2</div>
+              <div>
+                <h3>Положи в папку mods</h3>
+                <p>Скопируй файл в <code>.minecraft/mods</code>. Если папки нет — создай её.</p>
+              </div>
+            </li>
+            <li class="card step reveal" style="--d:.12s">
+              <div class="num">3</div>
+              <div>
+                <h3>Запусти игру</h3>
+                <p>Выбери профиль 1.21.11 в лаунчере и заходи — клиент включится сам.</p>
+              </div>
+            </li>
+          </ol>
+
+          <aside class="card req reveal" style="--d:.1s">
+            <h3>Требования</h3>
+            <ul>
+              <li><span>Minecraft</span><b>Java 1.21.11</b></li>
+              <li><span>Java</span><b>21 и новее</b></li>
+            </ul>
+            <p class="note">Работает только в Java Edition.</p>
+            <a href="#" class="btn btn-light">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+              Скачать Dream Visual
+            </a>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. FAQ -->
+    <section class="block" id="faq">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">FAQ</span>
+          <h2>Частые вопросы</h2>
+        </div>
+
+        <div class="faq">
+          <details class="card reveal">
+            <summary>Это бесплатно?<span class="plus" aria-hidden="true"></span></summary>
+            <div class="answer"><div><p>Да. Dream Visual полностью бесплатный и распространяется с открытым исходным кодом под лицензией GPL-3.0.</p></div></div>
+          </details>
+          <details class="card reveal" style="--d:.04s">
+            <summary>Сильно ли падает FPS?<span class="plus" aria-hidden="true"></span></summary>
+            <div class="answer"><div><p>Зависит от включённых модулей. У каждого эффекта можно снизить размер и количество частиц, а тяжёлые эффекты погоды — отключить. На слабом ПК начни с умеренных настроек и прибавляй по вкусу.</p></div></div>
+          </details>
+          <details class="card reveal" style="--d:.08s">
+            <summary>Работает ли вместе с Sodium?<span class="plus" aria-hidden="true"></span></summary>
+            <div class="answer"><div><p>Да, клиент рассчитан на совместную работу с Sodium. Если заметишь конфликт с другим модом — напиши нам в Discord, разберёмся.</p></div></div>
+          </details>
+          <details class="card reveal" style="--d:.12s">
+            <summary>На каких серверах можно играть?<span class="plus" aria-hidden="true"></span></summary>
+            <div class="answer"><div><p>Dream Visual меняет только картинку на твоей стороне и не даёт игрового преимущества. Но правила у серверов разные — перед игрой проверь, разрешены ли на сервере клиентские моды.</p></div></div>
+          </details>
+          <details class="card reveal" style="--d:.16s">
+            <summary>Как открыть настройки?<span class="plus" aria-hidden="true"></span></summary>
+            <div class="answer"><div><p>В игре открой Click GUI — там все модули. Меню запоминает последний открытый раздел, так что продолжишь с того же места.</p></div></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="wrap" style="padding-bottom:40px">
+      <div class="card cta reveal">
+        <h2>Готов посмотреть на свой мир иначе?</h2>
+        <p>Minecraft Java 1.21.11 · Java 21+</p>
+        <div class="hero-actions">
+          <a href="#" class="btn btn-light">Скачать</a>
+          <a href="#install" class="btn btn-dark">Как установить</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 6. Футер -->
+  <footer>
+    <div class="wrap foot">
+      <div class="foot-left">
+        <img src="logo/dream_logo.png" alt="" width="26" height="26">
+        <span>Dream Visual <i>·</i> на&nbsp;базе Arcanic&nbsp;Visuals <i>·</i> <span style="white-space:nowrap">GPL-3.0</span></span>
+      </div>
+      <div class="socials">
+        <a href="#" aria-label="GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>
+          GitHub
+        </a>
+        <a href="#" aria-label="Discord">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5.5A15 15 0 0 0 15.8 4l-.5 1a13.5 13.5 0 0 0-6.6 0l-.5-1A15 15 0 0 0 4 5.5C1.9 9 1.4 12.4 1.6 15.8A15.3 15.3 0 0 0 6.3 18l1-1.6"/><path d="M20 5.5c2.1 3.5 2.6 6.9 2.4 10.3a15.3 15.3 0 0 1-4.7 2.2l-1-1.6"/><path d="M6.8 16.2c3.3 1.4 7.1 1.4 10.4 0"/><circle cx="9" cy="12.2" r="1.3"/><circle cx="15" cy="12.2" r="1.3"/></svg>
+          Discord
+        </a>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  document.body.classList.remove('no-js');
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- Звёзды ---------- */
+  var canvas = document.getElementById('stars');
+  var ctx = canvas.getContext('2d');
+  var stars = [], w = 0, h = 0, dpr = 1;
+
+  function build() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = window.innerWidth;
+    h = window.innerHeight;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var count = Math.round(w * h / 2600);
+    stars = [];
+    for (var i = 0; i < count; i++) {
+      var big = Math.random() < 0.12;
+      stars.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        s: big ? 1.6 + Math.random() * 0.5 : 0.8 + Math.random() * 0.5,
+        base: big ? 0.55 + Math.random() * 0.4 : 0.18 + Math.random() * 0.45,
+        amp: 0.15 + Math.random() * 0.35,
+        speed: 0.25 + Math.random() * 0.9,
+        phase: Math.random() * Math.PI * 2,
+        tint: Math.random() < 0.25 ? '200,220,255' : '237,237,242'
+      });
+    }
+  }
+
+  function draw(t) {
+    ctx.clearRect(0, 0, w, h);
+    var time = t / 1000;
+    for (var i = 0; i < stars.length; i++) {
+      var st = stars[i];
+      var a = reduce ? st.base : st.base * (1 - st.amp + st.amp * (0.5 + 0.5 * Math.sin(time * st.speed + st.phase)));
+      ctx.fillStyle = 'rgba(' + st.tint + ',' + a.toFixed(3) + ')';
+      ctx.fillRect(st.x, st.y, st.s, st.s);
+    }
+    if (!reduce) requestAnimationFrame(draw);
+  }
+
+  var rt;
+  window.addEventListener('resize', function () {
+    clearTimeout(rt);
+    rt = setTimeout(function () { build(); if (reduce) draw(0); }, 150);
+  });
+  build();
+  requestAnimationFrame(draw);
+
+  /* ---------- Навигация ---------- */
+  var nav = document.getElementById('nav');
+  function onScroll() { nav.classList.toggle('scrolled', window.scrollY > 24); }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  /* ---------- Появление при скролле ---------- */
+  var items = document.querySelectorAll('.reveal');
+  if ('IntersectionObserver' in window && !reduce) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    items.forEach(function (el) { io.observe(el); });
+  } else {
+    items.forEach(function (el) { el.classList.add('in'); });
+  }
+
+  /* ---------- FAQ: одно открытое ---------- */
+  var faq = document.querySelectorAll('.faq details');
+  faq.forEach(function (d) {
+    d.addEventListener('toggle', function () {
+      if (d.open) faq.forEach(function (o) { if (o !== d) o.open = false; });
+    });
+  });
+})();
+</script>
+</body>
+</html>

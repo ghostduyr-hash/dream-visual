@@ -1,0 +1,46 @@
+/*
+ * This file is part of Dream Visual, a fork of Arcanic Visuals (https://github.com/arcanic-su/arcanic)
+ *
+ * Copyright (c) 2026 Arcanic
+ *
+ * Dream Visual is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Dream Visual is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Dream Visual. If not, see <https://www.gnu.org/licenses/>.
+ */
+package net.dreamvisual.mixin;
+
+import net.dreamvisual.fx.WorldPlus;
+import net.minecraft.client.renderer.entity.state.ItemEntityRenderState;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+
+@Mixin({ItemEntityRenderState.class})
+public abstract class ItemStateMixin implements WorldPlus.ItemState {
+    @Unique
+    private boolean dreamvisual$onGround;
+
+    @Unique
+    private int dreamvisual$entity;
+
+    public boolean dreamvisual$ground() {
+        return this.dreamvisual$onGround;
+    }
+
+    public int dreamvisual$id() {
+        return this.dreamvisual$entity;
+    }
+
+    public void dreamvisual$set(boolean ground, int id) {
+        this.dreamvisual$onGround = ground;
+        this.dreamvisual$entity = id;
+    }
+}
