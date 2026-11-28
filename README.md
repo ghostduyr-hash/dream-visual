@@ -40,6 +40,16 @@ nor legally binding.
 
 Bundled third-party mods keep their own licenses, see [third-party](third-party).
 
+## Jar signing
+
+Official releases are signed with a private key that is not part of this repository (see `signing/`,
+gitignored). `net.dreamvisual.core.Integrity` checks the running jar's signature against the known public
+fingerprint and reports whether it is that exact official build — a self-built jar from this source (which
+the GPL-3.0 license above fully allows) is simply unsigned, and a jar edited after the fact fails the
+check outright, the same way an invalid code signature does on a desktop app. It does not block startup or
+disable anything by itself; it only gives a server, or the closed-source online backend, something honest
+to check before trusting a connecting client.
+
 ## Contributing
 
 We welcome contributions! Please read our [coding standards](.github/CODING_STANDARDS.md) before opening a pull

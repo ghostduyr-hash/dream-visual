@@ -27,6 +27,7 @@ import net.dreamvisual.arc.MeleeAnimator;
 import net.dreamvisual.arc.MeleeShots;
 import net.dreamvisual.arc.MeleeSkins;
 import net.dreamvisual.core.Config;
+import net.dreamvisual.core.Integrity;
 import net.dreamvisual.core.Module;
 import net.dreamvisual.core.Modules;
 import net.dreamvisual.core.Sync;
@@ -92,6 +93,10 @@ public final class DreamVisual implements ClientModInitializer {
 
     public void onInitializeClient() {
         long started = System.nanoTime();
+        LOGGER.info(
+                "Dream Visual: {} build (signer fingerprint {})",
+                Integrity.official() ? "official signed" : "unverified (self-built or modified)",
+                Integrity.fingerprint().isEmpty() ? "none" : Integrity.fingerprint());
         Sync.pickApi();
         long tConfig = System.nanoTime();
         Config.load();

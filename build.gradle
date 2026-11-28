@@ -109,3 +109,38 @@ tasks.register('verifyPortMixins', JavaExec) {
     systemProperty 'fabric.disableErrorGui', 'true'
     jvmArgs '--enable-native-access=ALL-UNNAMED'
 }
+
+// Signs the release jar so a server or player can tell an unmodified official build apart from a self-built or
+// patched one (see src/main/java/net/dreamvisual/core/Integrity.java). The private key lives only at
+// signing/dreamvisual-release.jks, which is never committed; without it this task does nothing and the regular,
+// unsigned jar from `build` is unaffected. Anyone can still build Dream Visual from this GPL-3.0 source — they
+// just will not get a jar carrying the official signature, which is the intended, honest outcome.
+tasks.register('signJar') {
+    def keystore = file("$rootDir/signing/dreamvisual-release.jks")
+    def passwordFile = file("$rootDir/signing/keystore.password")
+    def alias = project.findProperty('signAlias') ?: 'dreamvisual'
+    def remapJarTask = tasks.named('remapJar')
+    def jarFileProvider = remapJarTask.flatMap { it.archiveFile }
+    dependsOn remapJarTask
+    inputs.file(jarFileProvider)
+    onlyIf { keystore.exists() && passwordFile.exists() }
+    doLast {
+        def jar = jarFileProvider.get().asFile
+        def storePass = passwordFile.text.trim()
+        ant.taskdef(
+                name: 'signjar',
+                classname: 'org.apache.tools.ant.taskdefs.SignJar'
+        )
+        ant.signjar(
+                jar: jar.absolutePath,
+                keystore: keystore.absolutePath,
+                alias: alias,
+                storepass: storePass,
+                keypass: storePass,
+                sigalg: 'SHA256withRSA',
+                digestalg: 'SHA-256'
+        )
+        logger.lifecycle("Dream Visual: signed ${jar.name}")
+    }
+}
+build.finalizedBy('signJar')

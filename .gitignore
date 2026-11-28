@@ -31,3 +31,6 @@ Thumbs.db
 .DS_Store
 # logs
 *.log
+
+# release signing key: never commit this, it is what proves an official jar
+signing/
