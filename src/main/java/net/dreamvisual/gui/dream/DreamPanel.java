@@ -304,16 +304,19 @@ public final class DreamPanel extends DreamScreen {
 
     private record Nav(int page, String icon, String label, String group) {}
 
-    private static final Nav[] NAV = {
-        new Nav(0, null, null, "Модули"),
-        new Nav(1, null, null, "Модули"),
-        new Nav(2, null, null, "Модули"),
-        new Nav(3, "a.cosmetics", "Гардероб", "Стиль"),
-        new Nav(5, "palette", "Темы", "Стиль"),
-        new Nav(4, "a.sparkle", "Effect Studio", "Студия"),
-        new Nav(6, "a.presets", "Конфиги", "Система"),
-        new Nav(7, "command", "Lua", "Система"),
-    };
+    private static final Nav[] NAV = java.util.Arrays.stream(new Nav[] {
+                new Nav(0, null, null, "Модули"),
+                new Nav(1, null, null, "Модули"),
+                new Nav(2, null, null, "Модули"),
+                new Nav(3, "a.cosmetics", "Гардероб", "Стиль"),
+                new Nav(5, "palette", "Темы", "Стиль"),
+                new Nav(4, "a.sparkle", "Effect Studio", "Студия"),
+                new Nav(6, "a.presets", "Конфиги", "Система"),
+                new Nav(7, "command", "Lua", "Система"),
+            })
+            // the lite edition has no Utilities page
+            .filter(n -> !(net.dreamvisual.core.Edition.LITE && n.page() == 1))
+            .toArray(Nav[]::new);
 
     private static String navLabel(Nav n) {
         return n.label == null ? Lang.tr(SECTIONS[n.page].title) : tr(n.label);

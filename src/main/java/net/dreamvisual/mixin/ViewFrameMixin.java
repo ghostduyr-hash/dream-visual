@@ -18,27 +18,15 @@
  */
 package net.dreamvisual.mixin;
 
-import net.dreamvisual.core.Modules;
 import net.dreamvisual.fx.Projection;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix4fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin({GameRenderer.class})
 public abstract class ViewFrameMixin {
-    @Inject(
-            require = 0,
-            method = {"renderLevel"},
-            at = {@At("HEAD")})
-    private void dreamvisual$frameStart(DeltaTracker tracker, CallbackInfo ci) {
-        Modules.FREE_LOOK.beforeFrame();
-    }
-
     @ModifyArg(
             require = 0,
             method = {"renderLevel"},
@@ -50,8 +38,7 @@ public abstract class ViewFrameMixin {
             },
             index = 0)
     private Matrix4fc dreamvisual$bob(Matrix4fc bob) {
-        Matrix4fc landed = net.dreamvisual.core.Modules.LANDING.apply(bob);
-        Projection.bob(landed);
-        return landed;
+        Projection.bob(bob);
+        return bob;
     }
 }

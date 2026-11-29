@@ -32,9 +32,9 @@ public final class Trust {
 
     /** Modules that act for the player: inventory clicks, item swaps, throws, sprint. */
     private static final Set<String> BLOCKED =
-            Set.of("elytra_swap", "fast_swap", "click_pearl", "auto_sprint", "item_scroller", "kits", "chest_sorter");
+            Set.of("click_pearl", "auto_sprint", "item_scroller", "kits", "chest_sorter");
 
     public static boolean blocks(Module m) {
-        return ON && BLOCKED.contains(m.id);
+        return m.stripped || ON && BLOCKED.contains(m.id);
     }
 }

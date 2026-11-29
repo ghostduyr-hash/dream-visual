@@ -261,31 +261,63 @@ public final class WorldPlus {
         }
     }
 
+    /**
+     * Full brightness the way the lightmap itself does it, not a night-vision imitation: the lightmap gets a white
+     * ambient light, as in the Nether and the End, so every block is lit evenly and with no colour cast (no blue night
+     * tint). An ambient light also switches off the lightmap's own darkening, so the Darkness effect and the boss
+     * fog no longer pull the world back into the dark. The values only go into this frame's lightmap: turning the
+     * module off gives the game's lighting back as it was.
+     */
     public static final class Fullbright extends Module {
-        final Setting.Num level = this.add(new Setting.Num("level", "Яркость", 100.0, 20.0, 100.0, 5.0, "%"));
+        final Setting.Num level = this.add(new Setting.Num("level", "Яркость", 100.0, 10.0, 100.0, 5.0, "%"));
+        final Setting.Bool smooth = this.add(new Setting.Bool("smooth", "Плавное включение", true));
         private float shown;
+        private long last;
 
         public Fullbright() {
             super(
                     "fullbright",
                     "Полная яркость",
-                    "Всё видно и в темноте, без зелья ночного зрения",
+                    "Всё ровно освещено и в пещерах, и ночью: без синевы ночного зрения, Тьмы и тумана боссов",
                     Category.WORLD,
                     false);
         }
 
-        public static float nightVision(float original) {
+        /** How far the lightmap is pushed to full brightness right now, 0..1; eased once per lightmap update. */
+        public static float strength() {
             Fullbright f = Modules.FULLBRIGHT;
-            if (f == null) {
-                return original;
+            if (f == null) return 0.0F;
+            float target = f.enabled() ? f.level.f() / 100.0F : 0.0F;
+            long now = System.nanoTime();
+            if (!f.smooth.on() || f.last == 0L) {
+                f.shown = target;
             } else {
-                f.shown += ((f.enabled() ? f.level.f() / 100.0F : 0.0F) - f.shown) * 0.2F;
-                if (f.shown < 0.002F) {
-                    f.shown = 0.0F;
-                }
-
-                return Math.max(original, f.shown);
+                // frame-rate independent: about a fifth of a second to fade in or out
+                float dt = Math.min(0.1F, (now - f.last) / 1.0E9F);
+                f.shown += (target - f.shown) * Math.min(1.0F, dt * 12.0F);
+                if (Math.abs(target - f.shown) < 0.002F) f.shown = target;
             }
+            f.last = now;
+            return f.shown;
+        }
+
+        /** The lightmap's AmbientLightFactor: at full strength the white ambient light alone lights everything. */
+        public static float ambientFactor(float original) {
+            float s = strength();
+            return s <= 0.0F ? original : Math.max(original, s);
+        }
+
+        /** The lightmap's AmbientColor, faded to white. */
+        public static org.joml.Vector3fc ambientColor(org.joml.Vector3fc original) {
+            float s = Modules.FULLBRIGHT == null ? 0.0F : Modules.FULLBRIGHT.shown;
+            if (s <= 0.0F) return original;
+            return new org.joml.Vector3f(original).lerp(new org.joml.Vector3f(1.0F), s);
+        }
+
+        /** The lightmap's NightVisionFactor: below 100% it also lifts what the ambient light leaves dim. */
+        public static float nightVision(float original) {
+            float s = Modules.FULLBRIGHT == null ? 0.0F : Modules.FULLBRIGHT.shown;
+            return Math.max(original, s);
         }
     }
 

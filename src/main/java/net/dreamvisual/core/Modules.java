@@ -40,9 +40,7 @@ import net.dreamvisual.fx.CustomFog;
 import net.dreamvisual.fx.CustomTime;
 import net.dreamvisual.fx.DrillHelper;
 import net.dreamvisual.fx.ExplosiveThing;
-import net.dreamvisual.fx.FastSwap;
 import net.dreamvisual.fx.FloatingCrystals;
-import net.dreamvisual.fx.FreeLook;
 import net.dreamvisual.fx.Friends;
 import net.dreamvisual.fx.HandGlow;
 import net.dreamvisual.fx.HitSound;
@@ -123,15 +121,12 @@ public final class Modules {
     public static final net.dreamvisual.fx.Extras.ChinaHat CHINA_HAT = new net.dreamvisual.fx.Extras.ChinaHat();
     public static final net.dreamvisual.fx.Pets PETS = new net.dreamvisual.fx.Pets();
     public static final net.dreamvisual.hud.GlassHotbar GLASS_HOTBAR = new net.dreamvisual.hud.GlassHotbar();
-    public static final net.dreamvisual.fx.CameraTweaks CAMERA_TWEAKS = new net.dreamvisual.fx.CameraTweaks();
     public static final net.dreamvisual.fx.Markers.Tracers TRACERS = new net.dreamvisual.fx.Markers.Tracers();
     public static final net.dreamvisual.fx.DeathAnimation DEATH_ANIM = new net.dreamvisual.fx.DeathAnimation();
     public static final net.dreamvisual.fx.Extras2.UseProgress USE_PROGRESS =
             new net.dreamvisual.fx.Extras2.UseProgress();
     public static final net.dreamvisual.fx.Extras2.FallDamage FALL_DAMAGE = new net.dreamvisual.fx.Extras2.FallDamage();
     public static final net.dreamvisual.fx.Extras2.GlintColour GLINT = new net.dreamvisual.fx.Extras2.GlintColour();
-    public static final net.dreamvisual.fx.Extras2.LandingCamera LANDING =
-            new net.dreamvisual.fx.Extras2.LandingCamera();
     public static final net.dreamvisual.fx.Markers.DeathMarker DEATH_MARKER =
             new net.dreamvisual.fx.Markers.DeathMarker();
     public static final net.dreamvisual.fx.Extras.SelfName SELF_NAME = new net.dreamvisual.fx.Extras.SelfName();
@@ -144,8 +139,6 @@ public final class Modules {
             new net.dreamvisual.helper.ServerTools.PickupLog();
     public static final net.dreamvisual.helper.ServerTools.LockSlot LOCK_SLOT =
             new net.dreamvisual.helper.ServerTools.LockSlot();
-    public static final net.dreamvisual.helper.ServerTools.ElytraSwap ELYTRA_SWAP =
-            new net.dreamvisual.helper.ServerTools.ElytraSwap();
     public static final net.dreamvisual.helper.ServerTools.RwHelper RW_HELPER =
             new net.dreamvisual.helper.ServerTools.RwHelper();
     public static final net.dreamvisual.helper.ChestSorter CHEST_SORTER = new net.dreamvisual.helper.ChestSorter();
@@ -170,7 +163,6 @@ public final class Modules {
     public static final NoRender NO_RENDER = new NoRender();
     public static final LowFire LOW_FIRE = new LowFire();
     public static final WorldLyrics LYRICS = new WorldLyrics();
-    public static final FastSwap FAST_SWAP = new FastSwap();
     public static final Friends FRIENDS = new Friends();
     public static final ItemZones HOLY_ITEMS = new ItemZones();
     public static final TrapZone HOLY_TRAP;
@@ -190,7 +182,6 @@ public final class Modules {
     public static final AspectRatio ASPECT;
     public static final MotionBlur MOTION_BLUR;
     public static final AutoSprint AUTO_SPRINT;
-    public static final FreeLook FREE_LOOK;
     public static final ItemScroller ITEM_SCROLLER;
     public static final ClickPearl CLICK_PEARL;
     public static final ArcVisuals.Zoom ZOOM;
@@ -253,6 +244,7 @@ public final class Modules {
     private Modules() {}
 
     public static Category section(Module m) {
+        if (Edition.LITE && m == OPTIMIZER) return m.category.section();
         return UTILITIES.contains(m.id) ? Category.UTILITY : m.category.section();
     }
 
@@ -261,7 +253,7 @@ public final class Modules {
 
     /** What the menu lists: ours and the scripts', without what trust mode switches off. */
     public static List<Module> everything() {
-        if (SCRIPTED.isEmpty() && !Trust.ON) return ALL;
+        if (SCRIPTED.isEmpty() && !Trust.ON && !Edition.LITE) return ALL;
         List<Module> out = new ArrayList<>(ALL);
         out.addAll(SCRIPTED);
         out.removeIf(Trust::blocks);
@@ -301,7 +293,6 @@ public final class Modules {
         ASPECT = new AspectRatio();
         MOTION_BLUR = new MotionBlur();
         AUTO_SPRINT = new AutoSprint();
-        FREE_LOOK = new FreeLook();
         ITEM_SCROLLER = new ItemScroller();
         CLICK_PEARL = new ClickPearl();
         ZOOM = new ArcVisuals.Zoom();
@@ -404,10 +395,10 @@ public final class Modules {
         ALL.addAll(
                 List.of(FT_ITEMS, FT_EVENTS, FT_ENCHANT_SEARCH, FT_REGIONS, SEE_INVISIBLE, TOTEM_TRACKER, TOTEM_BAR));
         ALL.addAll(List.of(HIT_COLOR, HIT_BUBBLE, BODY_GLOW, HALO, CHINA_HAT, SELF_NAME, WORLD_PARTICLES));
-        ALL.addAll(List.of(PETS, GLASS_HOTBAR, CAMERA_TWEAKS, TRACERS, DEATH_MARKER));
-        ALL.addAll(List.of(USE_PROGRESS, FALL_DAMAGE, GLINT, LANDING, DEATH_ANIM));
+        ALL.addAll(List.of(PETS, GLASS_HOTBAR, TRACERS, DEATH_MARKER));
+        ALL.addAll(List.of(USE_PROGRESS, FALL_DAMAGE, GLINT, DEATH_ANIM));
         ALL.add(UI_ANIMATIONS);
-        ALL.addAll(List.of(AUTO_RECONNECT, PICKUP_LOG, LOCK_SLOT, ELYTRA_SWAP, RW_HELPER, CHEST_SORTER));
+        ALL.addAll(List.of(AUTO_RECONNECT, PICKUP_LOG, LOCK_SLOT, RW_HELPER, CHEST_SORTER));
         ALL.addAll(List.of(
                 SKY_SHADER,
                 CUSTOM_FOG,
@@ -433,10 +424,8 @@ public final class Modules {
                 ASPECT,
                 MOTION_BLUR,
                 AUTO_SPRINT,
-                FREE_LOOK,
                 ITEM_SCROLLER,
                 CLICK_PEARL,
-                FAST_SWAP,
                 ITEM_PHYSICS,
                 CHUNKS,
                 FULLBRIGHT,
@@ -512,14 +501,13 @@ public final class Modules {
             st.markDefault();
         }
 
-        UTILITIES = Set.of(
-                "optimizer",
-                "zoom",
-                "free_look",
-                "auto_sprint",
-                "item_scroller",
-                "click_pearl",
-                "combohelper",
-                "fast_swap");
+        UTILITIES = Set.of("optimizer", "zoom", "auto_sprint", "item_scroller", "click_pearl", "combohelper");
+
+        // the lite edition: no Utilities section. The optimizer stays, back in World where it comes from.
+        if (Edition.LITE) {
+            for (Module m : ALL) {
+                if (m != OPTIMIZER && section(m) == Category.UTILITY) m.stripped = true;
+            }
+        }
     }
 }

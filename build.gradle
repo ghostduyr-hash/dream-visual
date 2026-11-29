@@ -16,7 +16,12 @@ spotless {
 
 version = project.version
 group = project.group
-base { archivesName = project.archives_base_name }
+// Two editions from one source: `./gradlew build` is the full one, `./gradlew build -Pedition=lite` the lite one
+// without the Utilities section (net.dreamvisual.core.Edition). The lite jar is named dreamvisual-lite-<version>.jar,
+// which the launcher auto-update never mistakes for the full dreamvisual-<version>.jar.
+def edition = (project.findProperty("edition") ?: "full").toString()
+if (!(edition in ["full", "lite"])) throw new GradleException("edition must be full or lite, not " + edition)
+base { archivesName = edition == "lite" ? project.archives_base_name + "-lite" : project.archives_base_name }
 
 repositories {
 	// libs/optimizermod-*.jar: the optimiser mod, bundled jar-in-jar as it is
@@ -73,7 +78,10 @@ dependencies {
 processResources {
 	def version = project.version
 	inputs.property "version", version
+	inputs.property "edition", edition
 	filesMatching("fabric.mod.json") { expand "version": version }
+	def out = destinationDir
+	doLast { new File(out, "dreamvisual-edition.txt").text = edition }
 }
 
 tasks.withType(JavaCompile).configureEach {

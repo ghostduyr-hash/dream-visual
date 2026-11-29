@@ -37,7 +37,6 @@ import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
 import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
@@ -45,7 +44,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
-import net.minecraft.world.item.equipment.Equippable;
 
 /** Server helpers taken over from Pulse: reconnecting, a pickup log, locked slots, the elytra swap, ReallyWorld. */
 public final class ServerTools {
@@ -175,58 +173,6 @@ public final class ServerTools {
             if (!s.is(Items.TOTEM_OF_UNDYING)) return false;
             ItemEnchantments ench = s.get(DataComponents.ENCHANTMENTS);
             return ench != null && !ench.isEmpty();
-        }
-    }
-
-    // ---------------------------------------------------------------- elytra swap
-
-    /** One key puts the elytra on in place of the chestplate, or the chestplate back. */
-    public static final class ElytraSwap extends Module {
-        private static final int CHEST_SLOT = 6;
-        private static final int OFF_HAND_BUTTON = 40;
-        public final Setting.Key key = this.add(new Setting.Key("swap_key", "Клавиша"));
-
-        public ElytraSwap() {
-            super(
-                    "elytra_swap",
-                    "Elytra Swap",
-                    "Меняет нагрудник на элитры и обратно по клавише",
-                    Category.UTILITY,
-                    false);
-        }
-
-        public void pressed(int code) {
-            LocalPlayer me = mc().player;
-            if (!this.enabled()
-                    || !this.key.bound()
-                    || this.key.code() != code
-                    || me == null
-                    || mc().gameMode == null) {
-                return;
-            }
-            boolean wearing = me.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA);
-            int from = this.find(me, wearing);
-            if (from < 0) return;
-            int id = me.inventoryMenu.containerId;
-            mc().gameMode.handleInventoryMouseClick(id, from, OFF_HAND_BUTTON, ClickType.SWAP, me);
-            mc().gameMode.handleInventoryMouseClick(id, CHEST_SLOT, OFF_HAND_BUTTON, ClickType.SWAP, me);
-            mc().gameMode.handleInventoryMouseClick(id, from, OFF_HAND_BUTTON, ClickType.SWAP, me);
-            me.displayClientMessage(Component.literal(wearing ? "Снял элитры" : "Надел элитры"), true);
-        }
-
-        /** A menu slot of the inventory or hotbar holding what goes on next: a chestplate, or an elytra. */
-        private int find(LocalPlayer me, boolean chestplate) {
-            for (int slot = 9; slot <= 44; slot++) {
-                ItemStack s = me.inventoryMenu.getSlot(slot).getItem();
-                if (chestplate ? isChestplate(s) : s.is(Items.ELYTRA)) return slot;
-            }
-            return -1;
-        }
-
-        private static boolean isChestplate(ItemStack s) {
-            if (s.is(Items.ELYTRA)) return false;
-            Equippable eq = s.get(DataComponents.EQUIPPABLE);
-            return eq != null && eq.slot() == EquipmentSlot.CHEST;
         }
     }
 

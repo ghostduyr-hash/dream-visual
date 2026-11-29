@@ -5,8 +5,7 @@
   "client": [
     "AspectRatioMixin",
     "MotionBlurMixin",
-    "FreeLookTurnMixin",
-    "FreeLookCameraMixin",
+    "CameraMixin",
     "ContainerScreenAccess",
     "GlyphContrastMixin",
     "ItemInHandRendererMixin",

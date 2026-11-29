@@ -93,8 +93,6 @@ public final class Keys {
     public static void pressed(int code) {
         Minecraft mc = Minecraft.getInstance();
         if (code >= 0 && mc.screen == null && mc.player != null) {
-            Modules.FAST_SWAP.pressed(code);
-            Modules.ELYTRA_SWAP.pressed(code);
             Modules.FRIEND_CHAT.pressed(code);
             // the wheel: pings and the player menu when a friend plays here or an Dream Visual player is aimed at;
             // otherwise the old friend list

@@ -385,7 +385,6 @@ public final class DevTour {
             Modules.USE_PROGRESS.setEnabled(true);
             Modules.FALL_DAMAGE.setEnabled(true);
             Modules.GLINT.setEnabled(true);
-            Modules.LANDING.setEnabled(true);
             Modules.ARMOR_PAINT.setEnabled(true);
             Modules.ARMOR_PAINT.mode.set("По прочности");
             mc.player.getInventory().setSelectedSlot(0);
@@ -604,8 +603,6 @@ public final class DevTour {
             cmd("tp @s ~-25 ~1 ~-25 135 10");
             Modules.PETS.setEnabled(true);
             Modules.GLASS_HOTBAR.setEnabled(true);
-            Modules.CAMERA_TWEAKS.setEnabled(true);
-            Modules.CAMERA_TWEAKS.distance.set(3.0);
             mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
             mc.player.setXRot(10.0F);
         });
@@ -624,7 +621,6 @@ public final class DevTour {
         });
         then(1500, () -> shot("pet_fp"));
         then(500, () -> {
-            Modules.CAMERA_TWEAKS.distance.set(8.0);
             Minecraft.getInstance().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
         });
         then(2000, () -> shot("cam_far"));

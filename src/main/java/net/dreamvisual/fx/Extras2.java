@@ -40,8 +40,6 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
-import org.joml.Matrix4fc;
 
 /** Use progress, fall damage, glint colour and the landing camera: small touches other visual mods ship too. */
 public final class Extras2 {
@@ -235,49 +233,6 @@ public final class Extras2 {
             } catch (Exception e) {
                 System.err.println("[DreamVisual] glint colour: " + e);
             }
-        }
-    }
-
-    /** The camera dips when you land, deeper the higher you fell, and springs back. */
-    public static final class LandingCamera extends Module {
-        final Setting.Num strength = this.add(new Setting.Num("strength", "Сила", 1.0, 0.2, 2.5, 0.1, "×"));
-        private boolean wasOnGround = true;
-        private float fall;
-        private float power;
-        private long at;
-
-        public LandingCamera() {
-            super(
-                    "landing_camera",
-                    "Камера при приземлении",
-                    "Камера мягко проседает при приземлении: чем выше падал, тем сильнее",
-                    Category.HANDS,
-                    false);
-        }
-
-        public void tick() {
-            LocalPlayer p = Minecraft.getInstance().player;
-            if (p == null) return;
-            if (!p.onGround()) this.fall = Math.max(this.fall, (float) p.fallDistance);
-            if (p.onGround() && !this.wasOnGround && this.fall > 0.8F) {
-                this.power = Math.min(1.0F, this.fall / 10.0F);
-                this.at = System.currentTimeMillis();
-            }
-            if (p.onGround()) this.fall = 0.0F;
-            this.wasOnGround = p.onGround();
-        }
-
-        /** The bob matrix with the landing dip added. */
-        public Matrix4fc apply(Matrix4fc bob) {
-            if (!this.enabled() || this.power <= 0.0F) return bob;
-            float t = (System.currentTimeMillis() - this.at) / 1000.0F;
-            if (t > 0.6F) return bob;
-            // down fast, back up softly
-            float k = t < 0.08F
-                    ? t / 0.08F
-                    : (float) Math.exp(-(t - 0.08F) * 7.0F) * (float) Math.cos((t - 0.08F) * 9.0F);
-            float d = this.power * this.strength.f() * k;
-            return new Matrix4f(bob).translate(0.0F, d * 0.18F, 0.0F).rotateX(d * 0.06F);
         }
     }
 }

@@ -28,6 +28,9 @@ public abstract class Module {
     public final Category category;
     public final List<Setting<?>> settings = new ArrayList<>();
     private boolean enabled;
+    /** Not part of this edition (the lite jar has no Utilities): hidden and never runs. */
+    boolean stripped;
+
     public int bind = -1;
     public boolean expanded = true;
     public float knob;

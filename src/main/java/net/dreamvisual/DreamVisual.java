@@ -94,7 +94,8 @@ public final class DreamVisual implements ClientModInitializer {
     public void onInitializeClient() {
         long started = System.nanoTime();
         LOGGER.info(
-                "Dream Visual: {} build (signer fingerprint {})",
+                "Dream Visual ({} edition): {} build (signer fingerprint {})",
+                net.dreamvisual.core.Edition.name(),
                 Integrity.official() ? "official signed" : "unverified (self-built or modified)",
                 Integrity.fingerprint().isEmpty() ? "none" : Integrity.fingerprint());
         Sync.pickApi();
