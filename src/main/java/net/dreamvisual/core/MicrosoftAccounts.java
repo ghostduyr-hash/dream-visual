@@ -54,6 +54,15 @@ public final class MicrosoftAccounts {
         return profiles;
     }
 
+    /** Is there a launcher that can sign in to Microsoft for us? Without one only offline profiles are offered. */
+    public static boolean available() {
+        try {
+            return Launcher.exe() != null;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
     public static boolean busy() {
         return busy;
     }

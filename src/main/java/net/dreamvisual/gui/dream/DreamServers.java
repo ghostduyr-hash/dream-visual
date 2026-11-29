@@ -253,6 +253,19 @@ public final class DreamServers extends DreamScreen {
         DreamUi.secondary(g, rx, ry, rw, rh, tr("Обновить"), "rotate-ccw", this.hover("refresh"), true, false);
         this.hit("refresh", rx, ry, rw, rh, this::pingAll);
 
+        // the account you join with, left of refresh: opens the account switcher
+        String nick = this.minecraft.getUser().getName();
+        int accW = Math.min(DreamUi.u(320), Px.textWidth(nick, Px.Weight.MEDIUM, DreamUi.u(16)) + DreamUi.u(90));
+        int accX = rx - DreamUi.u(14) - accW;
+        DreamUi.secondary(g, accX, ry, accW, rh, nick, "user-round", this.hover("account"), true, false);
+        this.hit(
+                "account",
+                accX,
+                ry,
+                accW,
+                rh,
+                () -> this.minecraft.setScreen(new net.dreamvisual.gui.AccountManagerScreen(this)));
+
         int listTop = top + DreamUi.u(110);
         int barH = DreamUi.u(96);
         int listBottom = h - barH - DreamUi.u(40);

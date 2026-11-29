@@ -19,6 +19,7 @@
 package net.dreamvisual.gui.dream;
 
 import net.dreamvisual.DreamVisual;
+import net.dreamvisual.gui.AccountManagerScreen;
 import net.dreamvisual.render.Px;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphics;
@@ -129,15 +130,26 @@ public final class DreamTitle extends DreamScreen {
         float app = DreamUi.ease(in * 1.6F - 0.36F);
         this.flat(g, "options", "Настройки", bx, y3, half, bh, app);
         this.flat(g, "quit", "Выйти из игры", bx + half + gap, y3, bw - half - gap, bh, app);
+        // who is playing: a click opens the account switcher
         String name = this.minecraft.getUser().getName();
+        float ah = this.hover("account");
+        int afs = DreamUi.u(14);
+        String line = tr("Текущий аккаунт") + ": " + name + "  ·  " + tr("сменить");
+        int aw = Px.textWidth(line, Px.Weight.MEDIUM, afs) + DreamUi.u(28);
+        int ahh = afs + DreamUi.u(14);
+        int ax = cx - aw / 2, ay = y3 + bh + DreamUi.u(9);
+        if (ah > 0.01F) {
+            Px.round(g, ax, ay, aw, ahh, ahh / 2, Px.a(0x1E2029, Math.round(200 * ah * in)));
+        }
         Px.textCenter(
                 g,
-                tr("Текущий аккаунт") + ": " + name,
+                line,
                 cx,
-                y3 + bh + DreamUi.u(16),
+                ay + (ahh - afs) / 2,
                 Px.Weight.MEDIUM,
-                DreamUi.u(14),
-                Px.a(DreamUi.MUTED, Math.round(255 * in)));
+                afs,
+                Px.a(Px.mix(DreamUi.MUTED, 0xFFFFFF, ah), Math.round(255 * in)));
+        this.hit("account", ax, ay, aw, ahh, () -> this.minecraft.setScreen(new AccountManagerScreen(this)));
         Px.text(
                 g,
                 "Dream Visual " + version() + " · " + tr("на базе") + " Arcanic Visuals · GPL-3.0",

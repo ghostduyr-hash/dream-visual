@@ -139,7 +139,7 @@ public final class AccountManagerScreen extends Screen {
         this.clearWidgets();
         this.tiles.clear();
         this.u = Math.max(0.45F, Math.min(1.35F, Math.min((float) Px.height() / 760.0F, (float) Px.width() / 980.0F)));
-        if (!this.requestedMicrosoft) {
+        if (!this.requestedMicrosoft && MicrosoftAccounts.available()) {
             this.requestedMicrosoft = true;
             MicrosoftAccounts.refreshList(this::accountDone);
         }
@@ -199,10 +199,30 @@ public final class AccountManagerScreen extends Screen {
         int bh2 = this.s(46.0F);
         int bg = this.s(12.0F);
         this.lineW = bw2 * 2 + bg;
-        (new Action("Добавить оффлайн", false, this.cx - this.lineW / 2, this.actionsY, bw2, bh2, this::toggleOffline))
-                .addTo(this);
-        (new Action("Добавить Microsoft", true, this.cx + bg / 2, this.actionsY, bw2, bh2, this::microsoft))
-                .addTo(this);
+        if (MicrosoftAccounts.available()) {
+            (new Action(
+                            "Добавить оффлайн",
+                            false,
+                            this.cx - this.lineW / 2,
+                            this.actionsY,
+                            bw2,
+                            bh2,
+                            this::toggleOffline))
+                    .addTo(this);
+            (new Action("Добавить Microsoft", true, this.cx + bg / 2, this.actionsY, bw2, bh2, this::microsoft))
+                    .addTo(this);
+        } else {
+            // no Microsoft sign-in here: the offline button takes the whole line
+            (new Action(
+                            "Добавить оффлайн",
+                            false,
+                            this.cx - this.lineW / 2,
+                            this.actionsY,
+                            this.lineW,
+                            bh2,
+                            this::toggleOffline))
+                    .addTo(this);
+        }
         this.lineY = this.actionsY + bh2 + this.s(22.0F);
         int fh = this.s(34.0F);
         int bw = this.s(96.0F);

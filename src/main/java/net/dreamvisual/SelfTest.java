@@ -90,6 +90,21 @@ final class SelfTest {
                     !net.dreamvisual.core.LocalAccounts.list().contains("SelfTestNick"));
         }
         if (menuTick == 50) shot(mc, "accounts");
+        if (menuTick == 55) { // switching to an offline profile and back, as a click on its tile does
+            net.dreamvisual.core.LocalAccounts.add("SwitchNick");
+            String err = net.dreamvisual.core.LocalAccounts.select("SwitchNick");
+            LOG.info(
+                    "selftest: switched to offline profile: {} ({})",
+                    mc.getUser().getName(),
+                    err);
+            mc.setScreen(new net.dreamvisual.gui.dream.DreamServers(title));
+        }
+        if (menuTick == 65) {
+            shot(mc, "servers-account");
+            net.dreamvisual.core.LocalAccounts.restore();
+            net.dreamvisual.core.LocalAccounts.remove("SwitchNick");
+            LOG.info("selftest: back to the launcher profile: {}", mc.getUser().getName());
+        }
         if (menuTick == 70) {
             try { // an own picture: a gradient, as a player's file would be
                 com.mojang.blaze3d.platform.NativeImage img =
