@@ -152,8 +152,14 @@ public final class PaintRender {
         return (1.501F - M.y) / j.height;
     }
 
+    /** The wearer being drawn right now, for Hit Color on armour. */
+    private static Object armourState;
+
     public static void armourBegin(EquipmentClientInfo.LayerType type, Object state, PoseStack pose) {
         armourMagic = 0;
+        armourState = state;
+        // a hit flash wins over the armour paint for those few frames
+        if (Modules.HIT_COLOR.armourHurt(state)) return;
         Paint.Armor a = Modules.ARMOR_PAINT;
         if (a.enabled() && (type == LayerType.HUMANOID || type == LayerType.HUMANOID_LEGGINGS)) {
             Entity e = Ducks.entityOf(state);
@@ -188,6 +194,7 @@ public final class PaintRender {
 
     public static void armourEnd() {
         armourMagic = 0;
+        armourState = null;
     }
 
     public static Identifier armourTexture(Identifier tex) {
@@ -195,7 +202,8 @@ public final class PaintRender {
     }
 
     public static int armourColour(int c) {
-        return armourMagic != 0 ? armourMagic : c;
+        if (armourMagic != 0) return armourMagic;
+        return armourState == null ? c : Modules.HIT_COLOR.armourColour(armourState, c);
     }
 
     private static void armourCube(

@@ -1643,9 +1643,73 @@ vec3 sir_dispatch(int mode, vec2 uv, float t) {
 }
 
 
+// ---- Dream Visual "Hands": fire and glow round the hand's silhouette (modes 40, 41), and the plain hand (42).
+// For these modes HandShaderOnly carries the effect's size instead of the "pattern only" switch.
+
+vec4 hand_fire(vec4 hand, vec2 uv, float t, float size) {
+    vec2 px = 1.0 / Resolution;
+    float reach = 70.0 * max(size, 0.2);
+    float heat = 0.0;
+    // flames rise: a pixel burns when there is hand somewhere below it, nearer meaning hotter
+    for (int i = 1; i <= 14; i++) {
+        float d = float(i) / 14.0;
+        float sway = (fbm(vec2(uv.x * 9.0 + d * 2.0, uv.y * 5.0 - t * 2.2)) - 0.5) * 0.7 * d * reach;
+        float a = texture(Sampler0, uv + vec2(sway, -d * reach) * px).a;
+        heat = max(heat, a * (1.0 - d));
+    }
+    float n = fbm(vec2(uv.x * 12.0, uv.y * 8.0 - t * 3.4));
+    heat *= smoothstep(0.12, 0.85, n * 0.9 + heat * 0.7);
+    vec3 mid = HandColor.rgb;
+    vec3 dark = mid * vec3(0.55, 0.18, 0.12);
+    vec3 hot = mix(mid, vec3(1.0, 0.96, 0.78), 0.7);
+    vec3 flame = mix(dark, mid, smoothstep(0.05, 0.45, heat));
+    flame = mix(flame, hot, smoothstep(0.45, 0.95, heat));
+    float flameA = clamp(heat * 1.6, 0.0, 1.0) * HandColor.a;
+    vec3 handRgb = mix(hand.rgb, hand.rgb * (mid * 1.4 + 0.25), 0.4);
+    return vec4(mix(flame, handRgb, hand.a), max(hand.a, flameA));
+}
+
+vec4 hand_glow(vec4 hand, vec2 uv, float t, float size) {
+    vec2 px = 1.0 / Resolution;
+    float radius = 16.0 * max(size, 0.2) + 2.0;
+    float acc = 0.0;
+    float wsum = 0.0;
+    for (int r = 1; r <= 4; r++) {
+        float rr = radius * float(r) / 4.0;
+        float w = 1.0 - float(r - 1) / 4.5;
+        for (int k = 0; k < 12; k++) {
+            float a = 6.2831853 * float(k) / 12.0 + float(r) * 0.45;
+            acc += texture(Sampler0, uv + vec2(cos(a), sin(a)) * rr * px).a * w;
+            wsum += w;
+        }
+    }
+    float g = acc / wsum;
+    float pulse = 0.85 + 0.15 * sin(t * 3.0);
+    float glowA = clamp(g * 2.0, 0.0, 1.0) * (1.0 - hand.a) * pulse * HandColor.a;
+    vec3 rgb = mix(HandColor.rgb, hand.rgb + HandColor.rgb * 0.25, hand.a);
+    return vec4(rgb, max(hand.a, glowA));
+}
+
 void main() {
     vec4 hand = texture(Sampler0, TexCoord);
     int mode = int(HandShaderMode + 0.5);
+
+    if (mode == 40 || mode == 41) {
+        vec4 fx = mode == 40 ? hand_fire(hand, TexCoord, Time, HandShaderOnly) : hand_glow(hand, TexCoord, Time, HandShaderOnly);
+        if (fx.a <= 0.004) {
+            discard;
+        }
+        OutColor = fx * FragColor;
+        return;
+    }
+
+    if (mode == 42) {
+        if (hand.a <= 0.004) {
+            discard;
+        }
+        OutColor = hand * FragColor;
+        return;
+    }
 
     if (mode == 8) {
         vec4 glass = liquid_glass_effect(TexCoord, Time);

@@ -30,8 +30,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import org.joml.Quaternionfc;
 
 public final class SwingAnimation extends Module {
-    public final Setting.Mode mode =
-            this.add(new Setting.Mode("mode", "Режим", "Плавная", "Плавная", "Панч", "Слайд", "Свэговая", "В себя"));
+    public final Setting.Mode mode = this.add(new Setting.Mode("mode", "Режим", "Плавная", SwingMode.names()));
     public final Setting.Num strength = this.add(new Setting.Num("strength", "Сила взмаха", 1.0, 0.0, 15.0, 1.0, ""));
     public final Setting.Bool mainOnly = this.add(new Setting.Bool("main_only", "Только в главной руке", true));
     public final Setting.Num smooth = this.add(new Setting.Num("smooth", "Плавность", 2.0, 1.0, 3.0, 0.1, ""));
@@ -39,7 +38,12 @@ public final class SwingAnimation extends Module {
     private final long[] lastNanos = new long[2];
 
     public SwingAnimation() {
-        super("swing_animation", "Swing Animation", "Пять стилей взмаха", Category.COMBAT, false);
+        super(
+                "swing_animation",
+                "Swing Animation",
+                "26 стилей взмаха: рубящий, колющий, вихрь, сальто, самурай и другие",
+                Category.COMBAT,
+                false);
     }
 
     public boolean activeFor(InteractionHand hand) {
@@ -125,6 +129,111 @@ public final class SwingAnimation extends Module {
                 pose.mulPose((Quaternionfc) Axis.YP.rotationDegrees((float) (90 * side)));
                 pose.mulPose((Quaternionfc) Axis.ZP.rotationDegrees((float) (-70 * side)));
                 pose.mulPose((Quaternionfc) Axis.XP.rotationDegrees((-100.0F - 60.0F * k) * power));
+                break;
+            default:
+                this.extra(SwingMode.of(this.mode.get()), shown, side, power, pose);
+        }
+    }
+
+    private static void rx(PoseStack pose, float deg) {
+        pose.mulPose((Quaternionfc) Axis.XP.rotationDegrees(deg));
+    }
+
+    private static void ry(PoseStack pose, float deg) {
+        pose.mulPose((Quaternionfc) Axis.YP.rotationDegrees(deg));
+    }
+
+    private static void rz(PoseStack pose, float deg) {
+        pose.mulPose((Quaternionfc) Axis.ZP.rotationDegrees(deg));
+    }
+
+    /**
+     * The newer styles. Each one is the item's resting pose when the swing is at 0 and returns to it at 1, so they
+     * start and end where vanilla does. {@code g} turns the strength slider into a usable range: even at its lowest
+     * the motion is clearly visible, at its highest it is about one and a half times as wide.
+     */
+    private void extra(SwingMode m, float t, int s, float power, PoseStack pose) {
+        float g = Mth.clamp(0.45F + power * 1.4F, 0.45F, 1.6F);
+        float k = Mth.sin((double) (t * (float) Math.PI));
+        float full = t * 360.0F;
+        switch (m) {
+            case CHOP -> {
+                pose.translate(0.0F, -0.08F * k * g, 0.0F);
+                rx(pose, -110.0F * k * g);
+            }
+            case STAB -> {
+                pose.translate(0.0F, 0.0F, -0.4F * k * g);
+                rx(pose, -15.0F * k);
+            }
+            case SPIN -> rz(pose, s * full * Math.min(1.0F, g));
+            case WINDMILL -> rx(pose, -full * Math.min(1.0F, g));
+            case EXCALIBUR -> {
+                ry(pose, s * 60.0F * k * g);
+                rx(pose, -100.0F * k * g);
+                rz(pose, s * 30.0F * k * g);
+            }
+            case PENDULUM -> rz(pose, s * Mth.sin((double) (t * (float) Math.PI * 2.0F)) * 45.0F * g);
+            case SHAKE ->
+                pose.translate(
+                        Mth.sin((double) (t * 60.0F)) * 0.04F * k * g,
+                        Mth.cos((double) (t * 47.0F)) * 0.03F * k * g,
+                        0.0F);
+            case BOUNCE ->
+                pose.translate(0.0F, 0.18F * Mth.sin((double) (t * (float) Math.PI * 3.0F)) * (1.0F - t) * g, 0.0F);
+            case DASH -> {
+                pose.translate(s * -0.25F * k * g, 0.0F, -0.2F * k * g);
+                ry(pose, s * -30.0F * k * g);
+            }
+            case UPPERCUT -> {
+                pose.translate(0.0F, 0.22F * k * g, -0.05F * k);
+                rx(pose, 60.0F * k * g);
+                rz(pose, s * -20.0F * k * g);
+            }
+            case DIAGONAL -> {
+                rx(pose, -70.0F * k * g);
+                ry(pose, s * -45.0F * k * g);
+                rz(pose, s * 45.0F * k * g);
+            }
+            case BOOMERANG -> {
+                pose.translate(0.0F, 0.0F, -0.3F * k * g);
+                ry(pose, s * full * Math.min(1.0F, g));
+            }
+            case FLIP -> rx(pose, full * Math.min(1.0F, g));
+            case SCISSORS -> {
+                rz(pose, s * -70.0F * k * g);
+                rx(pose, -40.0F * k * g);
+            }
+            case PUSH -> {
+                pose.translate(0.0F, 0.0F, -0.22F * k * g);
+                float sc = 1.0F + 0.3F * k * g;
+                pose.scale(sc, sc, sc);
+            }
+            case WAVE -> {
+                ry(pose, s * Mth.sin((double) (t * (float) Math.PI * 2.0F)) * 35.0F * g);
+                rx(pose, -50.0F * k * g);
+            }
+            case ORBIT -> {
+                float a = t * (float) Math.PI * 2.0F;
+                pose.translate(
+                        s * 0.16F * Mth.sin((double) a) * g,
+                        0.16F * (Mth.cos((double) a) - 1.0F) * -0.5F * g,
+                        -0.1F * k);
+            }
+            case SAMURAI -> {
+                ry(pose, s * -70.0F * k * g);
+                rz(pose, s * -90.0F * k * g);
+                rx(pose, -30.0F * k * g);
+            }
+            case TAP -> {
+                pose.translate(0.0F, 0.0F, -0.08F * k * g);
+                rx(pose, -25.0F * k * g);
+            }
+            case DOUBLE -> rx(pose, -80.0F * Math.abs(Mth.sin((double) (t * (float) Math.PI * 2.0F))) * g);
+            case RISE -> {
+                pose.translate(0.0F, 0.1F * k * g, 0.0F);
+                rx(pose, 80.0F * k * g);
+            }
+            default -> {}
         }
     }
 }

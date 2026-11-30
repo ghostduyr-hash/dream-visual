@@ -45,7 +45,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 
 public final class HandShaders extends Module {
-    private static final String[] MODES = {
+    static final String[] MODES = {
         "Solid",
         "Rainbow",
         "Wave",
@@ -83,6 +83,9 @@ public final class HandShaders extends Module {
     private static RenderTarget hand;
     private static RenderTarget scene;
     private static GpuBuffer uniforms;
+    /** A second uniform block: with each hand on its own, the two halves are drawn with different settings. */
+    private static GpuBuffer uniformsLeft;
+
     private static GpuTextureView oldColour;
     private static GpuTextureView oldDepth;
     private static boolean captured;
@@ -109,7 +112,7 @@ public final class HandShaders extends Module {
 
     public static void begin() {
         Minecraft mc = Minecraft.getInstance();
-        if (Modules.HAND_SHADER.enabled()
+        if (Modules.HANDS_FX.shaderOn()
                 && mc.player != null
                 && mc.options.getCameraType().isFirstPerson()) {
             GpuDevice device = RenderSystem.getDevice();
@@ -123,6 +126,9 @@ public final class HandShaders extends Module {
 
                 if (uniforms == null) {
                     uniforms = device.createBuffer(() -> "Dream Visual hand uniforms", 136, 48L);
+                }
+                if (uniformsLeft == null) {
+                    uniformsLeft = device.createBuffer(() -> "Dream Visual left hand uniforms", 136, 48L);
                 }
 
                 device.createCommandEncoder()
@@ -142,42 +148,56 @@ public final class HandShaders extends Module {
             RenderSystem.outputColorTextureOverride = oldColour;
             RenderSystem.outputDepthTextureOverride = oldDepth;
             Minecraft mc = Minecraft.getInstance();
-            HandShaders module = Modules.HAND_SHADER;
+            Hands hands = Modules.HANDS_FX;
             RenderTarget main = mc.getMainRenderTarget();
             CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
             encoder.copyTextureToTexture(
                     main.getColorTexture(), scene.getColorTexture(), 0, 0, 0, 0, 0, main.width, main.height);
-            int c = module.colour.argb();
-            int mode = module.mode.index();
-            if (mode >= 12) {
-                mode += 2;
-            }
-
-            DATA.clear();
-            DATA.putFloat((float) (c >> 16 & 255) / 255.0F)
-                    .putFloat((float) (c >> 8 & 255) / 255.0F)
-                    .putFloat((float) (c & 255) / 255.0F)
-                    .putFloat(module.opacity.f());
-            DATA.putFloat((float) main.width)
-                    .putFloat((float) main.height)
-                    .putFloat((float) (System.nanoTime() % 100000000000L) / 1.0E9F * module.speed.f())
-                    .putFloat((float) mode);
-            DATA.putFloat(module.only.on() ? 1.0F : 0.0F);
-            DATA.position(48);
-            DATA.flip();
-            encoder.writeToBuffer(uniforms.slice(), DATA);
             GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-
-            try (RenderPass pass = encoder.createRenderPass(
-                    () -> "Dream Visual hands",
-                    oldColour != null ? oldColour : main.getColorTextureView(),
-                    OptionalInt.empty())) {
-                pass.setPipeline(PIPELINE);
-                pass.setUniform("ArcHand", uniforms);
-                pass.bindTexture("Sampler0", hand.getColorTextureView(), sampler);
-                pass.bindTexture("Sampler1", scene.getColorTextureView(), sampler);
-                pass.draw(0, 3);
+            GpuTextureView target = oldColour != null ? oldColour : main.getColorTextureView();
+            if (hands.sync.on()) {
+                pass(encoder, uniforms, hands.right, main, sampler, target, -1);
+            } else {
+                // the right hand is drawn on the right half of the screen, the left one on the left half
+                pass(encoder, uniformsLeft, hands.left, main, sampler, target, 0);
+                pass(encoder, uniforms, hands.right, main, sampler, target, 1);
             }
+        }
+    }
+
+    /** One composite of the captured hands; {@code half} is -1 for the whole screen, 0 the left half, 1 the right. */
+    private static void pass(
+            CommandEncoder encoder,
+            GpuBuffer block,
+            Hands.Side side,
+            RenderTarget main,
+            GpuSampler sampler,
+            GpuTextureView target,
+            int half) {
+        int c = side.colour();
+        DATA.clear();
+        DATA.putFloat((float) (c >> 16 & 255) / 255.0F)
+                .putFloat((float) (c >> 8 & 255) / 255.0F)
+                .putFloat((float) (c & 255) / 255.0F)
+                .putFloat(side.opacity());
+        DATA.putFloat((float) main.width)
+                .putFloat((float) main.height)
+                .putFloat((float) (System.nanoTime() % 100000000000L) / 1.0E9F * side.speed())
+                .putFloat((float) side.shaderMode());
+        DATA.putFloat(side.extra());
+        DATA.position(48);
+        DATA.flip();
+        encoder.writeToBuffer(block.slice(), DATA);
+        try (RenderPass pass = encoder.createRenderPass(() -> "Dream Visual hands", target, OptionalInt.empty())) {
+            if (half >= 0) {
+                int w = main.width / 2;
+                pass.enableScissor(half == 0 ? 0 : w, 0, half == 0 ? w : main.width - w, main.height);
+            }
+            pass.setPipeline(PIPELINE);
+            pass.setUniform("ArcHand", block);
+            pass.bindTexture("Sampler0", hand.getColorTextureView(), sampler);
+            pass.bindTexture("Sampler1", scene.getColorTextureView(), sampler);
+            pass.draw(0, 3);
         }
     }
 
@@ -201,6 +221,11 @@ public final class HandShaders extends Module {
         if (uniforms != null) {
             uniforms.close();
             uniforms = null;
+        }
+
+        if (uniformsLeft != null) {
+            uniformsLeft.close();
+            uniformsLeft = null;
         }
     }
 

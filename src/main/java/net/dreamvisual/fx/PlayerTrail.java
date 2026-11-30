@@ -41,13 +41,23 @@ public final class PlayerTrail extends ArcVisuals.Colored {
     private long lastEmitAt;
     private final java.util.Random rnd = new java.util.Random();
 
+    /** Particle modes are named after their FxStyles look with this in front, so they never clash with a theme. */
+    private static final String PARTICLES = "Частицы · ";
+
     private static String[] modes() {
         String[] t = FxBook.names();
-        String[] out = new String[t.length + 1];
+        String[] st = FxStyles.names();
+        String[] out = new String[1 + t.length + st.length];
         out[0] = "Лента";
         System.arraycopy(t, 0, out, 1, t.length);
+        for (int i = 0; i < st.length; i++) out[1 + t.length + i] = PARTICLES + st[i];
         return out;
     }
+
+    /** The world and position seen last frame: a jump further than this is a teleport, not a step. */
+    private Object lastLevel;
+
+    private Vec3 lastAt;
 
     private final Setting.Num duration =
             this.add(new Setting.Num("duration", "Длина", 400.0, 100.0, 2000.0, 50.0, " мс"));
@@ -63,7 +73,7 @@ public final class PlayerTrail extends ArcVisuals.Colored {
         super(
                 "player_trail",
                 "След",
-                "След за тобой: светящаяся лента в твой рост или 30 тем с объёмными частицами — монеты, лепестки, пламя, пузыри, кристаллы",
+                "След за тобой: светящаяся лента, 30 тем с объёмными частицами и 24 режима частиц — искры, пламя, снег, сакура, неон, радуга",
                 Category.EFFECTS);
         this.fillAlpha = this.add(new Setting.Num("fill_alpha", "Плотность заливки", 0.5, 0.1, 1.0, 0.05, ""))
                 .showIf(this.fill::on);
@@ -90,9 +100,25 @@ public final class PlayerTrail extends ArcVisuals.Colored {
     void render(WorldRenderContext ctx, Vec3 cam, float pt) {
         LocalPlayer p = mc().player;
         boolean fp = mc().options.getCameraType().isFirstPerson();
+        // a teleport, a respawn or another world: start the trail over instead of stretching it across the gap
+        Vec3 here = p.getPosition(pt);
+        if (this.lastLevel != mc().level || this.lastAt == null || this.lastAt.distanceToSqr(here) > 16.0) {
+            this.points.clear();
+            this.lastEmit = null;
+        }
+        this.lastLevel = mc().level;
+        this.lastAt = here;
+        // nothing behind a dead, sleeping or spectating player
+        if (!p.isAlive() || p.isSleeping() || p.isSpectator()) {
+            this.points.clear();
+            return;
+        }
         if (!this.style.is("Лента")) {
             this.points.clear();
-            this.themed(p, pt);
+            // in first person the particles would be dropped into the camera: only when asked for
+            if (fp && !this.firstPerson.on()) return;
+            if (this.style.get().startsWith(PARTICLES)) this.particles(p, pt);
+            else this.themed(p, pt);
             return;
         }
         if (fp && !this.firstPerson.on()) {
@@ -209,11 +235,35 @@ public final class PlayerTrail extends ArcVisuals.Colored {
         }
     }
 
+    /** A particle trail: one of the 24 FxStyles looks let go along your path, at your feet and up your body. */
+    private void particles(LocalPlayer p, float pt) {
+        Vec3 at = p.getPosition(pt);
+        long now = System.currentTimeMillis();
+        if (this.lastEmit == null) this.lastEmit = at;
+        double moved = this.lastEmit.distanceTo(at);
+        float k = this.amount.f() / 100.0F;
+        long gap = (long) (40 / Math.max(0.2F, k));
+        if (moved < 0.08 || now - this.lastEmitAt < gap) return;
+        Vec3 dir = at.subtract(this.lastEmit).normalize();
+        this.lastEmit = at;
+        this.lastEmitAt = now;
+        FxStyles.Style st = FxStyles.byName(this.style.get().substring(PARTICLES.length()));
+        if (st == null) return;
+        int custom = this.palette.is("Цвет") ? this.color.argb() | 0xFF000000 : 0;
+        float h = p.getBbHeight() * this.height.f();
+        int n = Math.max(1, Math.round(2 * k));
+        for (int i = 0; i < n; i++) {
+            Vec3 from = at.add(
+                    this.rnd.nextGaussian() * 0.2, 0.1 + this.rnd.nextFloat() * h * 0.7, this.rnd.nextGaussian() * 0.2);
+            FxStyles.emit(st, from, dir, 1, 1.0F, this.duration.f() / 400.0F, custom);
+        }
+    }
+
     /** A themed trail: the theme's solids dropped around your body as you walk, each falling or floating its way. */
     private void themed(LocalPlayer p, float pt) {
         Vec3 at = p.getPosition(pt);
         long now = System.currentTimeMillis();
-        if (this.lastEmit == null || this.lastEmit.distanceToSqr(at) > 64.0) this.lastEmit = at;
+        if (this.lastEmit == null) this.lastEmit = at;
         double moved = this.lastEmit.distanceTo(at);
         float k = this.amount.f() / 100.0F;
         long gap = (long) (55 / Math.max(0.2F, k));
@@ -241,6 +291,8 @@ public final class PlayerTrail extends ArcVisuals.Colored {
 
     protected void onDisable() {
         this.points.clear();
+        this.lastEmit = null;
+        this.lastAt = null;
     }
 
     private static record Pt(Vec3 pos, long t) {}

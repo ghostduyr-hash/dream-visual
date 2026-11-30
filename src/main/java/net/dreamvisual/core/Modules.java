@@ -152,8 +152,12 @@ public final class Modules {
     public static final Ambience AMBIENCE = new Ambience();
     public static final FloatingCrystals FLOATING_CRYSTALS = new FloatingCrystals();
     public static final HandGlow HAND_GLOW = new HandGlow();
+    /** Hands: the hand shader and the item glow above, in one module with five modes and a setting per hand. */
+    public static final net.dreamvisual.arc.Hands HANDS_FX = new net.dreamvisual.arc.Hands();
+
     public static final BlockHighlight BLOCK = new BlockHighlight();
     public static final ArcVisuals.ProjectileTrails PROJECTILES = new ArcVisuals.ProjectileTrails();
+    public static final net.dreamvisual.fx.PearlParticles PEARL_PARTICLES = new net.dreamvisual.fx.PearlParticles();
     public static final Hitboxes HITBOXES = new Hitboxes();
     public static final ArcVisuals.NameTags NAMETAGS = new ArcVisuals.NameTags();
     public static final ArcVisuals.TNTTimer TNT = new ArcVisuals.TNTTimer();
@@ -382,8 +386,7 @@ public final class Modules {
                 CROSSHAIR,
                 COMBO,
                 HANDS,
-                HAND_SHADER,
-                HAND_GLOW,
+                HANDS_FX,
                 KNIVES,
                 GUNS,
                 CAPES,
@@ -409,6 +412,7 @@ public final class Modules {
                 LYRICS,
                 BLOCK,
                 PROJECTILES,
+                PEARL_PARTICLES,
                 HITBOXES,
                 NAMETAGS,
                 TNT,
@@ -481,6 +485,9 @@ public final class Modules {
                 new Survival.Inventory(),
                 BOSS_BARS));
         ALL.addAll(HUD);
+
+        // the old Hand glow lives on inside Hands: its settings show there, under "Свечение предмета и шлейф"
+        HANDS_FX.adoptItemGlow(HAND_GLOW);
 
         // every module that throws particles gets its own size and amount sliders
         for (Module m : new Module[] {

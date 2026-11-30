@@ -205,7 +205,11 @@ public final class CombatFx {
                             float hp = l.getHealth() + l.getAbsorptionAmount();
                             Float before = this.health.get(l.getId());
                             seen.put(l.getId(), hp);
-                            if (before != null && !(hp >= before - 0.01F) && (l != me || this.self.on())) {
+                            // only what you can actually see: no numbers for mobs hit behind a wall
+                            if (before != null
+                                    && !(hp >= before - 0.01F)
+                                    && (l != me || this.self.on())
+                                    && (l == me || me.hasLineOfSight(l))) {
                                 float dmg = before - hp;
                                 String text = this.style.is("Сердца")
                                         ? String.format(Locale.ROOT, "-%.1f ❤", dmg / 2.0F)
@@ -249,7 +253,8 @@ public final class CombatFx {
                     float t = (float) (System.currentTimeMillis() - p.born) / (float) (this.life.get() * 1000.0);
                     Vec3 world = p.at.add(p.drift * (double) t, (double) t * 0.9, 0.0);
                     double[] s = Projection.toScreen(world, sw, sh);
-                    if (s != null) {
+                    // the number is drawn over the HUD, so a wall between the camera and it hides it by hand
+                    if (s != null && !behindWall(world)) {
                         float pop = t < 0.12F ? 0.6F + t / 0.12F * 0.6F : 1.2F - Math.min(0.2F, (t - 0.12F) * 0.5F);
                         int px = Math.round((float) ((double) (22.0F * base)
                                 * this.size.get()
@@ -269,6 +274,21 @@ public final class CombatFx {
                     }
                 }
             }
+        }
+
+        /** Is a solid block between the camera and this point? */
+        private static boolean behindWall(Vec3 at) {
+            Minecraft mc = CombatFx.mc();
+            if (mc.level == null || mc.player == null) return false;
+            Vec3 cam = mc.gameRenderer.getMainCamera().position();
+            HitResult hit = mc.level.clip(new net.minecraft.world.level.ClipContext(
+                    cam,
+                    at,
+                    net.minecraft.world.level.ClipContext.Block.VISUAL,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE,
+                    mc.player));
+            return hit.getType() == HitResult.Type.BLOCK
+                    && hit.getLocation().distanceToSqr(cam) < at.distanceToSqr(cam) - 0.04;
         }
 
         private static record Pop(Vec3 at, String text, int colour, long born, double drift) {}
@@ -599,7 +619,12 @@ public final class CombatFx {
                 "Голограмма",
                 "Созвездие",
                 "Пузыри",
-                "ДНК"));
+                "ДНК",
+                "Мечи",
+                "Скитлс",
+                "Мишура",
+                "Гирлянды",
+                "Ёлка"));
         public final Setting.Num size = this.add(new Setting.Num("size", "Размер", 1.0, 0.5, 2.0, 0.05, "×"));
         public final Setting.Num speed = this.add(new Setting.Num("speed", "Скорость", 1.0, 0.0, 4.0, 0.05, "×"));
         public final Setting.Bool hurtTint = this.add(new Setting.Bool("hurt_tint", "Краснеть при ударе", true));
@@ -613,7 +638,7 @@ public final class CombatFx {
             super(
                     "target_marker",
                     "Маркер цели",
-                    "Target ESP: дуги, ореол, кристаллы, Уно, сакура, души, снег, сердечки, руны, молнии, бабочки, планеты, огонь, голограмма, созвездие, пузыри и ДНК",
+                    "Target ESP: дуги, ореол, кристаллы, Уно, сакура, души, снег, сердечки, руны, молнии, бабочки, планеты, огонь, голограмма, созвездие, пузыри, ДНК, мечи, скитлс, мишура, гирлянды и ёлка",
                     Category.COMBAT,
                     false);
             this.colour.set(0xFFF43F5E);

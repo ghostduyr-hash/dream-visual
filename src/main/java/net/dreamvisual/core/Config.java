@@ -113,6 +113,45 @@ public final class Config {
         return root;
     }
 
+    /** Builds the Hands entry out of the old "arc_hand_shader" and "hand_glow" ones, if either was switched on. */
+    private static void migrateHands(JsonObject mods) {
+        boolean shader = on(mods, "arc_hand_shader");
+        boolean glow = on(mods, "hand_glow");
+        if (!shader && !glow) return;
+        JsonObject s = new JsonObject();
+        if (shader) {
+            JsonObject old = settings(mods, "arc_hand_shader");
+            s.addProperty("mode", "Шейдер");
+            String[][] keys = {
+                {"shader", "shader"}, {"colour", "color"}, {"speed", "speed"}, {"opacity", "opacity"}, {"only", "only"}
+            };
+            for (String[] k : keys) if (old.has(k[0])) s.add(k[1], old.get(k[0]));
+        } else {
+            s.addProperty("mode", "Без эффекта");
+        }
+        if (glow) {
+            s.addProperty("item_glow", true);
+            // the glow's own settings keep their keys inside Hands
+            for (Map.Entry<String, JsonElement> e : settings(mods, "hand_glow").entrySet())
+                s.add(e.getKey(), e.getValue());
+        }
+        JsonObject hands = new JsonObject();
+        hands.addProperty("enabled", true);
+        hands.add("settings", s);
+        mods.add(Modules.HANDS_FX.id, hands);
+    }
+
+    private static boolean on(JsonObject mods, String id) {
+        if (!mods.has(id)) return false;
+        JsonObject o = mods.getAsJsonObject(id);
+        return o.has("enabled") && o.get("enabled").getAsBoolean();
+    }
+
+    private static JsonObject settings(JsonObject mods, String id) {
+        JsonObject o = mods.getAsJsonObject(id);
+        return o != null && o.has("settings") ? o.getAsJsonObject("settings") : new JsonObject();
+    }
+
     public static void apply(JsonObject root) {
         if (root.has("theme")) {
             JsonObject t = root.getAsJsonObject("theme");
@@ -224,6 +263,9 @@ public final class Config {
                     mods.add(r[1], mods.get(r[0]));
                 }
             }
+
+            // 1.12: "Hand shader" and "Hand glow" became one module, Hands. Whoever had either on keeps it on there.
+            if (!mods.has(Modules.HANDS_FX.id)) migrateHands(mods);
 
             if (!mods.has(Modules.HOLY_ITEMS.id)) {
                 Modules.HOLY_ITEMS.migrate(mods);

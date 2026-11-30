@@ -140,7 +140,7 @@ public final class HandGlow extends Module {
 
     public static void beginHands() {
         ITEMS.clear();
-        inHands = !broken && Modules.HAND_GLOW.enabled();
+        inHands = !broken && Modules.HANDS_FX.itemGlowOn();
     }
 
     public static void record(LivingEntity entity, ItemStack stack, ItemDisplayContext context, PoseStack pose) {

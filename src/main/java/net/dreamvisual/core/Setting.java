@@ -69,6 +69,11 @@ public abstract class Setting<T> {
         return this.visible.getAsBoolean();
     }
 
+    /** The rule that decides {@link #visible()}, to build a stricter one on top of it. */
+    public BooleanSupplier visibility() {
+        return this.visible;
+    }
+
     public <S extends Setting<T>> S showIf(BooleanSupplier s) {
         this.visible = s;
         return (S) this;

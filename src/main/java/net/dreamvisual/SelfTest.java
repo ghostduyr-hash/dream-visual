@@ -233,6 +233,164 @@ final class SelfTest {
         }
     }
 
+    private static void mode(Module m, String key, String value) {
+        for (var s : m.settings)
+            if (s.key.equals(key) && s instanceof net.dreamvisual.core.Setting.Mode md) {
+                if (!md.modes.contains(value)) LOG.warn("selftest: {} has no {} = {}", m.id, key, value);
+                md.set(value);
+            }
+    }
+
+    private static void bool(Module m, String key, boolean value) {
+        for (var s : m.settings)
+            if (s.key.equals(key) && s instanceof net.dreamvisual.core.Setting.Bool b) b.set(value);
+    }
+
+    private static net.minecraft.world.entity.LivingEntity dummy(Minecraft mc) {
+        for (var e : mc.level.entitiesForRendering())
+            if (e instanceof net.minecraft.world.entity.monster.zombie.Zombie z) return z;
+        return null;
+    }
+
+    /**
+     * The 1.12 features in a real game (-Ddream.selftest.features=true): hit colour on armour, hitbox presets, the
+     * new Target ESP looks, body glow, hands, swing styles, trails and pearl particles, one screenshot each.
+     */
+    private static void features(Minecraft mc) {
+        var c = mc.player.connection;
+        var zombie = dummy(mc);
+        if (tick == 5) {
+            c.sendCommand("gamerule sendCommandFeedback false");
+            c.sendCommand("difficulty easy");
+            c.sendCommand("time set day");
+            c.sendCommand("weather clear");
+            c.sendCommand("tp @s ~ ~ ~ -90 15");
+            c.sendCommand("fill ~-6 ~-1 ~-6 ~10 ~-1 ~6 grass_block");
+            c.sendCommand("fill ~-6 ~ ~-6 ~10 ~5 ~6 air");
+            c.sendCommand("item replace entity @s weapon.mainhand with diamond_sword");
+            c.sendCommand("item replace entity @s weapon.offhand with totem_of_undying");
+        }
+        if (tick == 15)
+            c.sendCommand("summon zombie ~4 ~ ~ {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[90f,0f],"
+                    + "equipment:{head:{id:\"iron_helmet\"},chest:{id:\"iron_chestplate\"},"
+                    + "legs:{id:\"iron_leggings\"},feet:{id:\"iron_boots\"}}}");
+        if (tick == 30) {
+            on("hit_color", "damage_numbers");
+            for (var s : Modules.HIT_COLOR.settings)
+                if (s.key.equals("color") && s instanceof net.dreamvisual.core.Setting.Colour col) {
+                    col.setTheme(false);
+                    col.set(0xFFFF2020);
+                }
+            LOG.info("selftest: zombie there: {}", zombie != null);
+        }
+        // Hit Color on armour (grey iron, so a red tint shows): hurt, then shots while it flashes
+        // hurt it every half second for three seconds, so frames are drawn while it flashes even at a low frame rate
+        if (tick >= 32 && tick <= 92 && (tick - 32) % 11 == 0) c.sendCommand("damage @e[type=zombie,limit=1] 1");
+        if (tick == 39) shot(mc, "f-hitcolor-armor");
+        if (tick == 94)
+            LOG.info("selftest: armour drawn in the hit colour: {}", net.dreamvisual.fx.Extras.HitColor.armourTinted);
+        if (tick == 95) on("hitboxes");
+        // a quick run: only the hit colour, swing, trail and pearl
+        if (tick == 96 && Boolean.getBoolean("dream.selftest.quick")) tick = 379;
+        // hitbox presets
+        String[] boxes = {"Кольца", "Рамка 2D", "Сканер", "Капсула", "Голограмма"};
+        for (int i = 0; i < boxes.length; i++) {
+            if (tick == 60 + i * 12) Modules.HITBOXES.preset.set(boxes[i]);
+            if (tick == 68 + i * 12) shot(mc, "f-hitbox-" + i);
+        }
+        // Target ESP: the zombie is the target
+        if (tick == 130) {
+            Modules.HITBOXES.setEnabled(false);
+            on("target_marker");
+        }
+        String[] marks = {"Молнии", "Мечи", "Скитлс", "Мишура", "Гирлянды", "Ёлка"};
+        for (int i = 0; i < marks.length; i++) {
+            if (tick >= 130 && tick < 140 + marks.length * 20 && zombie != null && tick % 5 == 0)
+                net.dreamvisual.hud.TargetHud.hit(zombie);
+            if (tick == 135 + i * 20) Modules.MARKER.style.set(marks[i]);
+            if (tick == 152 + i * 20) shot(mc, "f-target-" + i);
+        }
+        // body glow, seen from the front
+        if (tick == 260) {
+            Modules.MARKER.setEnabled(false);
+            on("body_glow");
+            mode(Modules.BODY_GLOW, "mode", "Огонь");
+            mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+        }
+        if (tick == 272) shot(mc, "f-bodyglow-fire");
+        if (tick == 275) mode(Modules.BODY_GLOW, "mode", "Радужная волна");
+        if (tick == 287) shot(mc, "f-bodyglow-rainbow");
+        // hands, first person
+        if (tick == 290) {
+            Modules.BODY_GLOW.setEnabled(false);
+            mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+            on("hands_fx");
+        }
+        String[] hands = {"Огонь", "Свечение", "Заливка", "Liquid Glass", "Шейдер"};
+        for (int i = 0; i < hands.length; i++) {
+            if (tick == 295 + i * 12) mode(Modules.HANDS_FX, "mode", hands[i]);
+            if (tick == 304 + i * 12) shot(mc, "f-hands-" + i);
+        }
+        if (tick == 360) { // each hand its own: fire right, glow left
+            bool(Modules.HANDS_FX, "sync", false);
+            mode(Modules.HANDS_FX, "mode", "Огонь");
+            mode(Modules.HANDS_FX, "l_mode", "Свечение");
+        }
+        if (tick == 370) shot(mc, "f-hands-split");
+        // swing style, caught mid-swing
+        if (tick == 380) {
+            Modules.HANDS_FX.setEnabled(false);
+            on("swing_animation");
+            mode(Modules.SWING_ANIMATION, "mode", "Самурай");
+        }
+        if (tick == 380) {
+            Modules.HITBOXES.setEnabled(false);
+            mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+        }
+        if (tick == 384 || tick == 390) mc.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        if (tick == 386) shot(mc, "f-swing");
+        if (tick == 391) shot(mc, "f-swing2");
+        // trail particles while walking, from behind
+        if (tick == 395) {
+            Modules.SWING_ANIMATION.setEnabled(false);
+            on("player_trail");
+            Modules.TRAILS.style.set("Частицы · Сакура");
+            mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+            c.sendCommand("tp @s ~ ~ ~ 180 20");
+        }
+        if (tick > 396 && tick < 430) mc.options.keyUp.setDown(true);
+        if (tick == 428) shot(mc, "f-trail");
+        if (tick == 430) mc.options.keyUp.setDown(false);
+        // a pearl in the air
+        if (tick == 435) {
+            Modules.TRAILS.setEnabled(false);
+            on("pearl_particles");
+            mode(Modules.PEARL_PARTICLES, "whose", "Все");
+            mode(Modules.PEARL_PARTICLES, "style", "Синее пламя");
+            // first person, looking along +x: the pearls cross the view a few blocks ahead
+            mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+            mc.player.setYRot(-90.0F);
+            mc.player.setXRot(-10.0F);
+        }
+        if (tick == 440 || tick == 446)
+            c.sendCommand("summon ender_pearl " + (mc.player.getX() + 6) + " " + (mc.player.getY() + 2.5) + " "
+                    + (mc.player.getZ() - 4) + " {Motion:[0.0d,0.25d,0.55d]}");
+        if (tick > 440 && tick < 470 && tick % 6 == 0)
+            LOG.info(
+                    "selftest: pearls in the air {}",
+                    mc.level
+                            .getEntitiesOfClass(
+                                    net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl
+                                            .class,
+                                    mc.player.getBoundingBox().inflate(30))
+                            .size());
+        if (tick == 452) shot(mc, "f-pearl");
+        if (tick == 470) {
+            LOG.info("selftest: features done");
+            mc.stop();
+        }
+    }
+
     /** Players say the game crashes on going into water: every module on, then walk in, dive and swim. */
     private static void water(Minecraft mc) {
         var c = mc.player.connection;
@@ -341,6 +499,11 @@ final class SelfTest {
                     tick = 0;
                     return;
                 }
+                if (Boolean.getBoolean("dream.selftest.features") && mc.player != null && mc.screen == null) {
+                    phase = 40;
+                    tick = 0;
+                    return;
+                }
                 if (Boolean.getBoolean("dream.selftest.parkour") && mc.player != null && mc.screen == null) {
                     phase = 20;
                     tick = 0;
@@ -415,6 +578,7 @@ final class SelfTest {
             }
             case 20 -> parkour(mc);
             case 30 -> water(mc);
+            case 40 -> features(mc);
             default -> {}
         }
     }

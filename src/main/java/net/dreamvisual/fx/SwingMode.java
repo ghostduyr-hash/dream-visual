@@ -23,12 +23,41 @@ public enum SwingMode {
     PUNCH("Панч"),
     SLIDE("Слайд"),
     SWAG("Свэговая"),
-    SELF_BACK("В себя");
+    SELF_BACK("В себя"),
+    CHOP("Рубящая"),
+    STAB("Колющая"),
+    SPIN("Вихрь"),
+    WINDMILL("Мельница"),
+    EXCALIBUR("Экскалибур"),
+    PENDULUM("Маятник"),
+    SHAKE("Тряска"),
+    BOUNCE("Пружина"),
+    DASH("Рывок"),
+    UPPERCUT("Апперкот"),
+    DIAGONAL("Диагональ"),
+    BOOMERANG("Бумеранг"),
+    FLIP("Сальто"),
+    SCISSORS("Ножницы"),
+    PUSH("Толчок"),
+    WAVE("Волна"),
+    ORBIT("Орбита"),
+    SAMURAI("Самурай"),
+    TAP("Тап"),
+    DOUBLE("Двойной удар"),
+    RISE("Взмах вверх");
 
     private final String text;
 
     private SwingMode(String text) {
         this.text = text;
+    }
+
+    /** Every style's name, in menu order. */
+    public static String[] names() {
+        SwingMode[] v = values();
+        String[] out = new String[v.length];
+        for (int i = 0; i < v.length; i++) out[i] = v[i].text;
+        return out;
     }
 
     public static SwingMode of(String text) {
