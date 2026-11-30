@@ -151,40 +151,109 @@ public final class HandShaders extends Module {
             Hands hands = Modules.HANDS_FX;
             RenderTarget main = mc.getMainRenderTarget();
             CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-            encoder.copyTextureToTexture(
-                    main.getColorTexture(), scene.getColorTexture(), 0, 0, 0, 0, 0, main.width, main.height);
+            // only Liquid Glass reads the scene behind the hands: the full-screen copy is skipped otherwise
+            boolean glass = hands.right.mode.is(Hands.GLASS) || (!hands.sync.on() && hands.left.mode.is(Hands.GLASS));
+            if (glass) {
+                encoder.copyTextureToTexture(
+                        main.getColorTexture(), scene.getColorTexture(), 0, 0, 0, 0, 0, main.width, main.height);
+            }
             GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
             GpuTextureView target = oldColour != null ? oldColour : main.getColorTextureView();
             if (hands.sync.on()) {
-                pass(encoder, uniforms, hands.right, main, sampler, target, -1);
+                side(encoder, 0, hands.right, main, sampler, target, -1);
             } else {
                 // the right hand is drawn on the right half of the screen, the left one on the left half
-                pass(encoder, uniformsLeft, hands.left, main, sampler, target, 0);
-                pass(encoder, uniforms, hands.right, main, sampler, target, 1);
+                side(encoder, 3, hands.left, main, sampler, target, 0);
+                side(encoder, 0, hands.right, main, sampler, target, 1);
             }
         }
+    }
+
+    /** One hand (or both): its main mode, then the glow and the fire round it when they are added on top. */
+    private static void side(
+            CommandEncoder encoder,
+            int slot,
+            Hands.Side side,
+            RenderTarget main,
+            GpuSampler sampler,
+            GpuTextureView target,
+            int half) {
+        float time = (float) (System.nanoTime() % 100000000000L) / 1.0E9F * side.speed();
+        pass(
+                encoder,
+                block(slot),
+                side.colour(),
+                side.opacity(),
+                time,
+                side.shaderMode(),
+                side.extra(),
+                main,
+                sampler,
+                target,
+                half);
+        if (side.glowOverlay()) {
+            pass(
+                    encoder,
+                    block(slot + 1),
+                    side.glowColour.argb(),
+                    side.opacity(),
+                    time,
+                    43,
+                    side.glowSize.f(),
+                    main,
+                    sampler,
+                    target,
+                    half);
+        }
+        if (side.fireOverlay()) {
+            pass(
+                    encoder,
+                    block(slot + 2),
+                    side.fireColour.argb(),
+                    side.opacity(),
+                    time,
+                    44,
+                    side.fireSize.f(),
+                    main,
+                    sampler,
+                    target,
+                    half);
+        }
+    }
+
+    /** Six uniform blocks: three passes (main, glow, fire) for each hand. */
+    private static final GpuBuffer[] BLOCKS = new GpuBuffer[6];
+
+    private static GpuBuffer block(int i) {
+        if (BLOCKS[i] == null) {
+            BLOCKS[i] = RenderSystem.getDevice().createBuffer(() -> "Dream Visual hand uniforms " + i, 136, 48L);
+        }
+        return BLOCKS[i];
     }
 
     /** One composite of the captured hands; {@code half} is -1 for the whole screen, 0 the left half, 1 the right. */
     private static void pass(
             CommandEncoder encoder,
             GpuBuffer block,
-            Hands.Side side,
+            int c,
+            float opacity,
+            float time,
+            int mode,
+            float extra,
             RenderTarget main,
             GpuSampler sampler,
             GpuTextureView target,
             int half) {
-        int c = side.colour();
         DATA.clear();
         DATA.putFloat((float) (c >> 16 & 255) / 255.0F)
                 .putFloat((float) (c >> 8 & 255) / 255.0F)
                 .putFloat((float) (c & 255) / 255.0F)
-                .putFloat(side.opacity());
+                .putFloat(opacity);
         DATA.putFloat((float) main.width)
                 .putFloat((float) main.height)
-                .putFloat((float) (System.nanoTime() % 100000000000L) / 1.0E9F * side.speed())
-                .putFloat((float) side.shaderMode());
-        DATA.putFloat(side.extra());
+                .putFloat(time)
+                .putFloat((float) mode);
+        DATA.putFloat(extra);
         DATA.position(48);
         DATA.flip();
         encoder.writeToBuffer(block.slice(), DATA);
@@ -226,6 +295,13 @@ public final class HandShaders extends Module {
         if (uniformsLeft != null) {
             uniformsLeft.close();
             uniformsLeft = null;
+        }
+
+        for (int i = 0; i < BLOCKS.length; i++) {
+            if (BLOCKS[i] != null) {
+                BLOCKS[i].close();
+                BLOCKS[i] = null;
+            }
         }
     }
 

@@ -316,6 +316,11 @@ public final class TargetEsp {
             case "Мишура" -> tinsel(mark);
             case "Гирлянды" -> garlands(mark);
             case "Ёлка" -> tree(mark);
+            case "Лазерные прицелы" -> lasers(mark);
+            case "Мишень" -> archery(mark);
+            case "Полицейская лента" -> policeTape(mark);
+            case "Воздушные шары" -> balloons(mark);
+            case "Свечи" -> candles(mark);
             default -> discs(mark, ARCS);
         }
     }
@@ -1179,7 +1184,10 @@ public final class TargetEsp {
         pool(k, k.x, k.z, r * 1.1F, k.colour(0, 0.22F * a));
     }
 
-    // ---------------------------------------------------------------- swords, skittles, tinsel, garlands, tree
+    // ---------------------------------------------------------------- real-life things round the target
+    // Swords, skittles, tinsel, garlands, a Christmas tree, laser sights, an archery target, police tape, balloons and
+    // candles: built as solid shapes with their real proportions, materials lit by one sun, and a little glint or
+    // flicker where the real thing has one.
 
     private static final int[][] BOX_FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
@@ -1198,7 +1206,6 @@ public final class TargetEsp {
         Matrix4f mm = new Matrix4f(m).mul(rot).translate(x, y, z);
         for (int[] f : BOX_FACES) {
             int cc = shade(c, 0.42F + 0.7F * facing(rot, new Vector3f(f[0], f[1], f[2])));
-            // the face's centre and its two in-plane axes
             float cx = f[0] * hx, cy = f[1] * hy, cz = f[2] * hz;
             float ux, uy, uz, vx, vy, vz;
             if (f[0] != 0) {
@@ -1242,55 +1249,127 @@ public final class TargetEsp {
         }
     }
 
-    /** Four swords circling the target, blades up, that lunge in at it on every hit. */
+    /** A lit upright cylinder of radius r from y0 to y1, with a top cap, at the origin of m turned by rot. */
+    private static void cylinder(
+            VertexConsumer vc, Matrix4f m, Matrix4f rot, float r, float y0, float y1, int sides, int c, boolean cap) {
+        Matrix4f mm = new Matrix4f(m).mul(rot);
+        for (int i = 0; i < sides; i++) {
+            float a0 = i * TAU / sides, a1 = (i + 1) * TAU / sides, am = (a0 + a1) * 0.5F;
+            int cc = shade(c, 0.45F + 0.65F * facing(rot, new Vector3f(cos(am), 0.0F, sin(am))));
+            quad(
+                    vc,
+                    mm,
+                    cos(a0) * r,
+                    y0,
+                    sin(a0) * r,
+                    cos(a1) * r,
+                    y0,
+                    sin(a1) * r,
+                    cos(a1) * r,
+                    y1,
+                    sin(a1) * r,
+                    cos(a0) * r,
+                    y1,
+                    sin(a0) * r,
+                    cc);
+            if (cap) {
+                int top = shade(c, 0.45F + 0.65F * facing(rot, new Vector3f(0.0F, 1.0F, 0.0F)));
+                tri(vc, mm, 0.0F, y1, 0.0F, cos(a1) * r, y1, sin(a1) * r, cos(a0) * r, y1, sin(a0) * r, top);
+            }
+        }
+    }
+
+    /**
+     * A sword blade: a diamond cross-section (two bevels each side, a ridge down the middle) tapering to a point,
+     * steel lit by the sun, with a glint sliding along it.
+     */
+    private static void blade(VertexConsumer vc, Matrix4f m, Matrix4f rot, float glint, int steel) {
+        Matrix4f mm = new Matrix4f(m).mul(rot);
+        float y0 = 0.08F, y1 = 0.80F, tip = 0.97F;
+        float w0 = 0.045F, t0 = 0.011F, w1 = 0.036F, t1 = 0.009F;
+        // the four corners of the cross-section: left edge, front ridge, right edge, back ridge
+        float[][] s0 = {{-w0, y0, 0}, {0, y0, t0}, {w0, y0, 0}, {0, y0, -t0}};
+        float[][] s1 = {{-w1, y1, 0}, {0, y1, t1}, {w1, y1, 0}, {0, y1, -t1}};
+        for (int i = 0; i < 4; i++) {
+            int j = (i + 1) % 4;
+            // the face's outward normal, for the shading: across the bevel, a little towards its side
+            float nx = (s0[i][0] + s0[j][0]) * 20.0F, nz = (s0[i][2] + s0[j][2]) * 60.0F;
+            float lit = 0.4F + 0.75F * facing(rot, new Vector3f(nx, 0.0F, nz));
+            int body = shade(steel, lit);
+            // the glint: a bright band near the point along the blade the light has reached
+            float band = (float) Math.exp(-Math.pow((0.45F - glint) * 6.0F, 2.0));
+            int shine = Fx.lerp(body, 0xFFFFFFFF, Math.min(0.85F, band * lit));
+            quad(
+                    vc, mm, s0[i][0], s0[i][1], s0[i][2], s0[j][0], s0[j][1], s0[j][2], s1[j][0], s1[j][1], s1[j][2],
+                    s1[i][0], s1[i][1], s1[i][2], shine);
+            tri(vc, mm, s1[i][0], s1[i][1], s1[i][2], s1[j][0], s1[j][1], s1[j][2], 0.0F, tip, 0.0F, body);
+        }
+    }
+
+    /** Four longswords hovering round the target, blades up, that lunge at it on every hit. */
     private static void swords(Mark k) {
         VertexConsumer solid = shape(k.buffers, SOLID, false);
-        VertexConsumer light = glow(k.buffers, LIGHT, false);
         float settle = backOut(k.since / 0.6F);
         float r = k.width * 1.05F * k.size * (0.4F + 0.6F * settle) * (1.0F - 0.35F * k.hit);
         float s = 0.85F * k.size;
-        int steel = alpha(0xFFDCE4EE, k.fade), gold = alpha(0xFFE0B040, k.fade), grip = alpha(0xFF5A3A22, k.fade);
+        int steel = hurt(k, alpha(0xFFCBD3DD, k.fade));
+        int brass = alpha(0xFFC9A04A, k.fade);
+        int leatherA = alpha(0xFF4A2E1C, k.fade), leatherB = alpha(0xFF63402A, k.fade);
         for (int i = 0; i < 4; i++) {
             float ang = clock * 1.2F + i * TAU / 4.0F;
             float bob = sin(clock * 2.0F + i * 1.7F) * 0.08F * k.size;
-            float x = k.x + cos(ang) * r, z = k.z + sin(ang) * r, y = k.y + k.height * 0.35F + bob;
-            // the blade faces along the circle and leans its tip a little in towards the target
+            float x = k.x + cos(ang) * r, z = k.z + sin(ang) * r, y = k.y + k.height * 0.3F + bob;
             Matrix4f rot =
                     new Matrix4f().rotateY(-ang).rotateX(0.25F + 0.5F * k.hit).scale(s);
             Matrix4f at = new Matrix4f(k.pose).translate(x, y, z);
-            int blade = hurt(k, steel);
-            box(solid, at, rot, 0.0F, 0.40F, 0.0F, 0.035F, 0.32F, 0.008F, blade);
-            box(solid, at, rot, 0.0F, 0.76F, 0.0F, 0.018F, 0.05F, 0.006F, blade);
-            box(solid, at, rot, 0.0F, 0.06F, 0.0F, 0.12F, 0.02F, 0.025F, gold);
-            box(solid, at, rot, 0.0F, -0.07F, 0.0F, 0.022F, 0.1F, 0.022F, grip);
-            box(solid, at, rot, 0.0F, -0.2F, 0.0F, 0.035F, 0.035F, 0.035F, gold);
-            Vector3f tip = new Matrix4f()
-                    .rotateY(-ang)
-                    .rotateX(0.25F + 0.5F * k.hit)
-                    .transformPosition(new Vector3f(0, 0.5F * s, 0));
-            sprite(
-                    light,
-                    k.pose,
-                    k.left,
-                    k.up,
-                    x + tip.x,
-                    y + tip.y,
-                    z + tip.z,
-                    0.35F * k.size,
-                    k.colour(i * 90, 0.35F));
+            blade(solid, at, rot, frac(clock * 0.45F + i * 0.25F), steel);
+            // cross-guard: a bar with its ends swept up, a brass ring in the middle
+            box(solid, at, rot, 0.0F, 0.06F, 0.0F, 0.03F, 0.02F, 0.024F, brass);
+            Matrix4f armL = new Matrix4f(rot).translate(-0.085F, 0.068F, 0.0F).rotateZ(-0.25F);
+            Matrix4f armR = new Matrix4f(rot).translate(0.085F, 0.068F, 0.0F).rotateZ(0.25F);
+            box(solid, at, armL, 0.0F, 0.0F, 0.0F, 0.06F, 0.011F, 0.016F, brass);
+            box(solid, at, armR, 0.0F, 0.0F, 0.0F, 0.06F, 0.011F, 0.016F, brass);
+            // a leather-wrapped grip, the wraps in two shades
+            for (int w = 0; w < 5; w++) {
+                box(
+                        solid,
+                        at,
+                        rot,
+                        0.0F,
+                        0.02F - 0.04F * w - 0.02F,
+                        0.0F,
+                        0.021F,
+                        0.019F,
+                        0.021F,
+                        w % 2 == 0 ? leatherA : leatherB);
+            }
+            // round pommel
+            sphere(solid, new Matrix4f(at).mul(rot), 0.0F, -0.21F, 0.0F, 0.035F, brass, 0.0F);
         }
-        pool(k, k.x, k.z, r * 1.1F, k.colour(0, 0.2F));
+        pool(k, k.x, k.z, r * 1.1F, k.colour(0, 0.15F));
     }
 
     private static final int[] CANDY = {0xFFE8283C, 0xFFFF8A1E, 0xFFFFD21E, 0xFF3CC83C, 0xFF8A3CC8};
+    /** The printed "S", as points across the candy's top (x, z), drawn as strokes. */
+    private static final float[][] S_LETTER = {
+        {0.45F, -0.55F},
+        {0.0F, -0.7F},
+        {-0.4F, -0.5F},
+        {-0.35F, -0.1F},
+        {0.35F, 0.1F},
+        {0.4F, 0.5F},
+        {0.0F, 0.7F},
+        {-0.45F, 0.55F}
+    };
 
-    /** Skittles: shiny candies in five colours tumbling round the target in two rings. */
+    /** Skittles: lentil-shaped candies with a printed white S, shiny shells, tumbling round the target in two rings. */
     private static void skittles(Mark k) {
         VertexConsumer solid = shape(k.buffers, SOLID, false);
         VertexConsumer light = glow(k.buffers, LIGHT, false);
         float settle = backOut(k.since / 0.6F);
         float base = k.width * 0.95F * k.size * (0.4F + 0.6F * settle);
         float cr = 0.085F * k.size;
+        int white = alpha(0xFFF8F8F8, k.fade);
         for (int ringIx = 0; ringIx < 2; ringIx++) {
             int n = 9;
             float r = base * (ringIx == 0 ? 1.0F : 0.8F);
@@ -1301,65 +1380,553 @@ public final class TargetEsp {
                 float x = k.x + cos(ang) * r, z = k.z + sin(ang) * r;
                 float yy = y + sin(clock * 2.4F + i) * 0.06F * k.size;
                 int c = hurt(k, alpha(CANDY[(i + ringIx * 2) % CANDY.length], k.fade));
-                // a flattened, tumbling ball: a candy shell
                 Matrix4f m = new Matrix4f(k.pose)
                         .translate(x, yy, z)
                         .rotateY(clock * 2.0F + i)
                         .rotateX(clock * 1.3F + i * 0.7F)
                         .scale(1.0F, 0.55F, 1.0F);
                 sphere(solid, m, 0.0F, 0.0F, 0.0F, cr, c, 0.0F);
-                sprite(light, k.pose, k.left, k.up, x, yy + cr * 0.3F, z, cr * 0.7F, alpha(0xFFFFFFFF, 0.35F * k.fade));
+                // the S printed on top, just above the shell
+                float top = cr * 1.01F, ls = cr * 0.55F, lw = cr * 0.09F;
+                for (int p = 0; p < S_LETTER.length - 1; p++) {
+                    float ax = S_LETTER[p][0] * ls, az = S_LETTER[p][1] * ls;
+                    float bx = S_LETTER[p + 1][0] * ls, bz = S_LETTER[p + 1][1] * ls;
+                    float dx = bx - ax, dz = bz - az, len = (float) Math.sqrt(dx * dx + dz * dz);
+                    if (len < 1.0E-5F) continue;
+                    float px = -dz / len * lw, pz = dx / len * lw;
+                    quad(
+                            solid, m, ax - px, top, az - pz, bx - px, top, bz - pz, bx + px, top, bz + pz, ax + px, top,
+                            az + pz, white);
+                }
+                // a gloss highlight
+                sprite(light, k.pose, k.left, k.up, x, yy + cr * 0.3F, z, cr * 0.55F, alpha(0xFFFFFFFF, 0.3F * k.fade));
             }
         }
     }
 
-    private static final int[] TINSEL = {0xFFFFD45A, 0xFFE6EEF8, 0xFFFF4D6D};
+    private static final int[] TINSEL = {0xFFE8C35A, 0xFFD8E0EA, 0xFFE0485F};
 
-    /** Tinsel: three glittering strands wound round the target from its feet to above its head. */
+    /** Tinsel: three fluffy metallic garlands (a string with a fringe of foil strands) wound round the target. */
     private static void tinsel(Mark k) {
-        VertexConsumer light = glow(k.buffers, LIGHT, false);
+        VertexConsumer solid = shape(k.buffers, SOLID, false);
         VertexConsumer stars = glow(k.buffers, STAR, false);
         float settle = backOut(k.since / 0.6F);
         float r = k.width * 0.85F * k.size * (0.4F + 0.6F * settle);
-        int steps = 40;
+        int steps = 36;
+        float fringe = 0.07F * k.size;
         for (int strand = 0; strand < 3; strand++) {
             int c = TINSEL[strand];
             float off = strand * TAU / 3.0F;
-            float px = 0, py = 0, pz = 0;
             for (int i = 0; i <= steps; i++) {
                 float f = (float) i / steps;
-                float ang = off + f * TAU * 1.6F + clock * 0.7F;
-                float x = k.x + cos(ang) * r * (1.05F - 0.25F * f);
+                float ang = off + f * TAU * 1.6F + clock * 0.4F;
+                float rr = r * (1.05F - 0.25F * f);
+                float x = k.x + cos(ang) * rr;
                 float y = k.y + 0.1F + f * (k.height + 0.2F);
-                float z = k.z + sin(ang) * r * (1.05F - 0.25F * f);
-                if (i > 0) {
-                    float shimmer = 0.55F + 0.45F * sin(clock * 9.0F + i * 1.3F + strand);
-                    line(
-                            light,
-                            k,
-                            px,
-                            py,
-                            pz,
+                float z = k.z + sin(ang) * rr;
+                // the foil strands stick out every way round the string; each catches the light on its own
+                for (int st = 0; st < 8; st++) {
+                    float seed = strand * 97.0F + i * 13.0F + st * 3.7F;
+                    float ya = hash(seed) * TAU, pa = (hash(seed + 1.0F) - 0.5F) * 2.4F;
+                    float dx = cos(pa) * cos(ya), dy = sin(pa), dz = cos(pa) * sin(ya);
+                    float len = fringe * (0.6F + 0.6F * hash(seed + 2.0F));
+                    float flash = 0.55F + 0.45F * sin(clock * 11.0F + seed * 5.0F);
+                    int fc = alpha(shade(c, 0.6F + 0.7F * flash), k.fade);
+                    line(solid, k, x, y, z, x + dx * len, y + dy * len, z + dz * len, 0.006F * k.size, fc, fc);
+                }
+                if (i % 4 == 0) {
+                    float tw = Math.max(0.0F, sin(clock * 7.0F + i * 2.1F + strand * 3.0F));
+                    sprite(
+                            stars,
+                            k.pose,
+                            k.left,
+                            k.up,
                             x,
                             y,
                             z,
-                            0.045F * k.size,
-                            alpha(c, shimmer * k.fade),
-                            alpha(c, shimmer * k.fade));
-                    if (i % 3 == 0) {
-                        float tw = Math.max(0.0F, sin(clock * 7.0F + i * 2.1F + strand * 3.0F));
-                        sprite(
-                                stars,
-                                k.pose,
-                                k.left,
-                                k.up,
-                                x,
-                                y,
-                                z,
-                                0.07F * k.size * (0.4F + tw),
-                                alpha(0xFFFFFFFF, tw * k.fade));
+                            0.06F * k.size * (0.4F + tw),
+                            alpha(0xFFFFFFFF, tw * 0.8F * k.fade));
+                }
+            }
+        }
+    }
+
+    private static final int[] BULBS = {0xFFFF3B4A, 0xFF3BFF6A, 0xFF3B8BFF, 0xFFFFD23B, 0xFFFF5BD6};
+
+    /**
+     * Christmas lights: a twisted green wire wound round the target with glass bulbs hanging from sockets, the lights
+     * chasing along the string.
+     */
+    private static void garlands(Mark k) {
+        VertexConsumer solid = shape(k.buffers, SOLID, false);
+        VertexConsumer light = glow(k.buffers, LIGHT, false);
+        float settle = backOut(k.since / 0.6F);
+        float r = k.width * 0.9F * k.size * (0.4F + 0.6F * settle);
+        int bulbs = 22, sub = 4;
+        int wire = alpha(0xFF1F3A1A, k.fade), socket = alpha(0xFF234A22, k.fade);
+        Matrix4f none = new Matrix4f();
+        float px = 0, py = 0, pz = 0;
+        for (int i = 0; i <= bulbs * sub; i++) {
+            float f = (float) i / (bulbs * sub);
+            float ang = f * TAU * 2.0F + clock * 0.3F;
+            float x = k.x + cos(ang) * r, z = k.z + sin(ang) * r;
+            // the wire sags between bulbs
+            float sag = Math.abs(sin((float) Math.PI * (i % sub) / sub)) * 0.05F * k.size;
+            float y = k.y + 0.15F + f * k.height * 0.95F - sag;
+            if (i > 0) {
+                // two strands twisted round each other
+                float tw = sin(i * 2.4F) * 0.006F * k.size;
+                line(solid, k, px, py + tw, pz, x, y - tw, z, 0.007F * k.size, wire, wire);
+                line(solid, k, px, py - tw, pz, x, y + tw, z, 0.007F * k.size, wire, wire);
+            }
+            if (i % sub == 0) {
+                int b = i / sub;
+                int c = BULBS[b % BULBS.length];
+                float on = 0.2F + 0.8F * Math.max(0.0F, sin(clock * 5.0F - b * 0.9F));
+                Matrix4f at = new Matrix4f(k.pose).translate(x, y, z);
+                box(
+                        solid,
+                        at,
+                        none,
+                        0.0F,
+                        -0.018F * k.size,
+                        0.0F,
+                        0.012F * k.size,
+                        0.016F * k.size,
+                        0.012F * k.size,
+                        socket);
+                // the bulb: a glass drop pointing down, lit from inside when on
+                int glass = alpha(Fx.lerp(shade(c, 0.45F), c, on), k.fade);
+                Matrix4f drop =
+                        new Matrix4f(at).translate(0.0F, -0.055F * k.size, 0.0F).scale(1.0F, 1.55F, 1.0F);
+                sphere(solid, drop, 0.0F, 0.0F, 0.0F, 0.022F * k.size, hurt(k, glass), 0.0F);
+                sprite(
+                        light,
+                        k.pose,
+                        k.left,
+                        k.up,
+                        x,
+                        y - 0.055F * k.size,
+                        z,
+                        0.14F * k.size * (0.4F + on),
+                        alpha(c, on * 0.75F * k.fade));
+            }
+            px = x;
+            py = y;
+            pz = z;
+        }
+    }
+
+    private static final int[] ORNAMENTS = {0xFFC81E32, 0xFFE0B23A, 0xFF2A5BD0, 0xFFE6EEF8, 0xFFB0245A};
+
+    /** A five-pointed star with bevelled faces, standing up and turning: the top of the tree. */
+    private static void star(VertexConsumer vc, Matrix4f m, Matrix4f rot, float r, int c) {
+        Matrix4f mm = new Matrix4f(m).mul(rot);
+        float depth = r * 0.28F;
+        for (int i = 0; i < 10; i++) {
+            float a0 = (float) Math.PI / 2.0F + i * TAU / 10.0F, a1 = (float) Math.PI / 2.0F + (i + 1) * TAU / 10.0F;
+            float r0 = i % 2 == 0 ? r : r * 0.42F, r1 = i % 2 == 0 ? r * 0.42F : r;
+            float x0 = cos(a0) * r0, y0 = sin(a0) * r0, x1 = cos(a1) * r1, y1 = sin(a1) * r1;
+            float am = (a0 + a1) * 0.5F;
+            int front = shade(c, 0.45F + 0.75F * facing(rot, new Vector3f(cos(am) * 0.6F, sin(am) * 0.6F, 1.0F)));
+            int back = shade(c, 0.45F + 0.75F * facing(rot, new Vector3f(cos(am) * 0.6F, sin(am) * 0.6F, -1.0F)));
+            tri(vc, mm, 0.0F, 0.0F, depth, x0, y0, 0.0F, x1, y1, 0.0F, front);
+            tri(vc, mm, 0.0F, 0.0F, -depth, x1, y1, 0.0F, x0, y0, 0.0F, back);
+        }
+    }
+
+    /**
+     * A Christmas tree round the target: tiers of branches covered in needles, glossy baubles with metal caps, a gold
+     * tinsel spiral with little lights, and a bevelled star on top.
+     */
+    private static void tree(Mark k) {
+        VertexConsumer solid = shape(k.buffers, SOLID, false);
+        VertexConsumer light = glow(k.buffers, LIGHT, false);
+        float settle = backOut(k.since / 0.6F);
+        float grow = 0.3F + 0.7F * settle;
+        float base = k.width * 1.2F * k.size * grow;
+        float bottom = k.y + 0.15F;
+        float apex = k.y + (k.height + 0.6F * k.size) * grow;
+        float total = apex - bottom;
+        float spin = clock * 0.15F;
+        int tiers = 6, branches = 16;
+        float needle = 0.11F * k.size;
+        // the tree's body: a soft see-through green cone behind the branches, so it reads as one full tree
+        int cone = alpha(0xFF2E7D3A, 0.35F * k.fade);
+        for (int i = 0; i < 20; i++) {
+            float a0 = spin + i * TAU / 20, a1 = spin + (i + 1) * TAU / 20;
+            float rb = base * 0.85F;
+            int cc = hurt(k, shade(cone, 0.7F + 0.3F * cos((a0 + a1) * 0.5F - 0.8F)));
+            tri(
+                    solid,
+                    k.pose,
+                    k.x + cos(a0) * rb,
+                    bottom,
+                    k.z + sin(a0) * rb,
+                    k.x + cos(a1) * rb,
+                    bottom,
+                    k.z + sin(a1) * rb,
+                    k.x,
+                    apex,
+                    k.z,
+                    cc);
+        }
+        for (int t = 0; t < tiers; t++) {
+            float ft = (float) t / tiers;
+            float yRoot = bottom + total * (ft * 0.82F + 0.1F);
+            float len = base * (1.0F - ft * 0.75F);
+            for (int b = 0; b < branches; b++) {
+                float a = spin + b * TAU / branches + t * 0.4F;
+                // a branch: out from the middle and drooping a little at its tip
+                float ex = k.x + cos(a) * len, ez = k.z + sin(a) * len, ey = yRoot - len * 0.35F;
+                int twig = alpha(0xFF24502A, 0.95F * k.fade);
+                line(solid, k, k.x, yRoot, k.z, ex, ey, ez, 0.01F * k.size, twig, twig);
+                // needles along it, pointing out, down and up, in a few greens
+                int nn = 9;
+                for (int n = 1; n <= nn; n++) {
+                    float f = (float) n / nn;
+                    float bx = k.x + (ex - k.x) * f, by = yRoot + (ey - yRoot) * f, bz = k.z + (ez - k.z) * f;
+                    for (int side = -1; side <= 1; side++) {
+                        float seed = t * 131.0F + b * 17.0F + n * 3.0F + side;
+                        float na = a + side * (0.9F + 0.3F * hash(seed));
+                        float nl = needle * (0.7F + 0.5F * hash(seed + 1.0F)) * (1.1F - 0.4F * f);
+                        int green = alpha(Fx.lerp(0xFF2E7D32, 0xFF66BB6A, hash(seed + 2.0F)), 0.95F * k.fade);
+                        green = hurt(k, shade(green, 0.8F + 0.35F * cos(na - 0.8F)));
+                        line(
+                                solid,
+                                k,
+                                bx,
+                                by,
+                                bz,
+                                bx + cos(na) * nl,
+                                by - nl * (side == 0 ? -0.2F : 0.45F),
+                                bz + sin(na) * nl,
+                                0.016F * k.size,
+                                green,
+                                green);
                     }
                 }
+            }
+            // baubles hanging at the tips of every other branch
+            for (int b = 0; b < branches; b += 2) {
+                float a = spin + b * TAU / branches + t * 0.4F;
+                float bl = len * 0.92F;
+                float bx = k.x + cos(a) * bl, bz = k.z + sin(a) * bl, by = yRoot - bl * 0.35F - 0.05F * k.size;
+                int c = alpha(ORNAMENTS[(b + t) % ORNAMENTS.length], k.fade);
+                float br = 0.038F * k.size * (1.0F - ft * 0.3F);
+                sphere(solid, k.pose, bx, by, bz, br, c, clock);
+                box(
+                        solid,
+                        new Matrix4f(k.pose).translate(bx, by + br, bz),
+                        new Matrix4f(),
+                        0.0F,
+                        0.006F,
+                        0.0F,
+                        br * 0.35F,
+                        br * 0.18F,
+                        br * 0.35F,
+                        alpha(0xFFC8B070, k.fade));
+                sprite(
+                        light,
+                        k.pose,
+                        k.left,
+                        k.up,
+                        bx - br * 0.3F,
+                        by + br * 0.35F,
+                        bz,
+                        br * 0.45F,
+                        alpha(0xFFFFFFFF, 0.4F * k.fade));
+            }
+        }
+        // a gold tinsel spiral with small warm lights along it
+        int spiral = 44;
+        float px = 0, py = 0, pz = 0;
+        for (int i = 0; i <= spiral; i++) {
+            float f = (float) i / spiral;
+            float a = spin * 2.0F + f * TAU * 3.0F;
+            float rr = base * (1.02F - f * 0.9F);
+            float x = k.x + cos(a) * rr, y = bottom + f * total * 0.9F, z = k.z + sin(a) * rr;
+            if (i > 0) {
+                int gold = alpha(0xFFE0B23A, 0.9F * k.fade);
+                line(solid, k, px, py, pz, x, y, z, 0.01F * k.size, gold, gold);
+            }
+            if (i % 3 == 0) {
+                float on = 0.5F + 0.5F * sin(clock * 4.0F + i * 1.3F);
+                sprite(
+                        light,
+                        k.pose,
+                        k.left,
+                        k.up,
+                        x,
+                        y,
+                        z,
+                        0.06F * k.size * (0.6F + on),
+                        alpha(0xFFFFD890, (0.3F + 0.6F * on) * k.fade));
+            }
+            px = x;
+            py = y;
+            pz = z;
+        }
+        // the star on top
+        Matrix4f top = new Matrix4f(k.pose).translate(k.x, apex + 0.1F * k.size, k.z);
+        star(solid, top, new Matrix4f().rotateY(clock * 0.8F), 0.13F * k.size, alpha(0xFFFFD45A, k.fade));
+        float pulse = 0.8F + 0.2F * sin(clock * 3.0F);
+        sprite(
+                light,
+                k.pose,
+                k.left,
+                k.up,
+                k.x,
+                apex + 0.1F * k.size,
+                k.z,
+                0.4F * k.size * pulse,
+                alpha(0xFFFFE27A, 0.4F * k.fade));
+    }
+
+    /** Laser sights: four red beams from far round the target, swaying a little, each ending in a bright dot on it. */
+    private static void lasers(Mark k) {
+        VertexConsumer light = glow(k.buffers, LIGHT, false);
+        int red = 0xFFFF1A1A;
+        float far = 7.0F * k.size;
+        for (int i = 0; i < 4; i++) {
+            float ang = clock * 0.12F + i * TAU / 4.0F + 0.4F;
+            float sx = k.x + cos(ang) * far, sz = k.z + sin(ang) * far, sy = k.y + 1.6F + 0.4F * hash(i + 3.0F);
+            // where it points: the chest, wandering slowly (a hand holding a gun is never quite still)
+            float tx = k.x + sin(clock * 1.3F + i * 2.0F) * k.width * 0.18F;
+            float ty = k.y + k.height * (0.55F + 0.12F * sin(clock * 0.9F + i));
+            float tz = k.z + cos(clock * 1.1F + i * 1.3F) * k.width * 0.18F;
+            // stop the beam on the side of the target facing the shooter
+            float dx = tx - sx, dz = tz - sz, len = (float) Math.sqrt(dx * dx + dz * dz);
+            float back = k.width * 0.45F / Math.max(len, 0.01F);
+            float ex = tx - dx * back, ez = tz - dz * back, ey = ty;
+            line(
+                    light,
+                    k,
+                    sx,
+                    sy,
+                    sz,
+                    ex,
+                    ey,
+                    ez,
+                    0.045F * k.size,
+                    alpha(red, 0.12F * k.fade),
+                    alpha(red, 0.18F * k.fade));
+            line(
+                    light,
+                    k,
+                    sx,
+                    sy,
+                    sz,
+                    ex,
+                    ey,
+                    ez,
+                    0.01F * k.size,
+                    alpha(red, 0.75F * k.fade),
+                    alpha(red, 0.9F * k.fade));
+            sprite(light, k.pose, k.left, k.up, ex, ey, ez, 0.05F * k.size, alpha(0xFFFFE0E0, k.fade));
+            sprite(light, k.pose, k.left, k.up, ex, ey, ez, 0.16F * k.size, alpha(red, 0.6F * k.fade));
+            sprite(light, k.pose, k.left, k.up, sx, sy, sz, 0.08F * k.size, alpha(red, 0.8F * k.fade));
+        }
+    }
+
+    /** The colours of an archery target face from the outside in: white, black, blue, red, gold. */
+    private static final int[] TARGET_RINGS = {0xFFF2F0EA, 0xFF1C1C1E, 0xFF2F7FD0, 0xFFD8282A, 0xFFF2C21A};
+
+    /** An archery target painted on the ground under the target, with arrows stuck in it at an angle. */
+    private static void archery(Mark k) {
+        VertexConsumer solid = shape(k.buffers, SOLID, false);
+        float settle = backOut(k.since / 0.6F);
+        float big = k.width * 1.7F * k.size * (0.4F + 0.6F * settle);
+        float y = k.y + 0.025F;
+        float turn = clock * 0.1F;
+        int segs = 40;
+        Matrix4f m = new Matrix4f(k.pose);
+        for (int ring = 0; ring < 5; ring++) {
+            float r0 = big * (5 - ring) / 5.0F, r1 = big * (4 - ring) / 5.0F;
+            int c = hurt(k, alpha(TARGET_RINGS[ring], 0.92F * k.fade));
+            for (int i = 0; i < segs; i++) {
+                float a0 = turn + i * TAU / segs, a1 = turn + (i + 1) * TAU / segs;
+                // each ring in two halves of a zone, divided by a thin line, as printed faces are
+                quad(
+                        solid,
+                        m,
+                        k.x + cos(a0) * r0,
+                        y,
+                        k.z + sin(a0) * r0,
+                        k.x + cos(a1) * r0,
+                        y,
+                        k.z + sin(a1) * r0,
+                        k.x + cos(a1) * r1,
+                        y,
+                        k.z + sin(a1) * r1,
+                        k.x + cos(a0) * r1,
+                        y,
+                        k.z + sin(a0) * r1,
+                        c);
+            }
+        }
+        // three arrows stuck in the face, leaning
+        for (int i = 0; i < 3; i++) {
+            float a = turn + hash(i * 7.0F) * TAU;
+            float rr = big * (0.15F + 0.6F * hash(i * 7.0F + 1.0F));
+            float ax = k.x + cos(a) * rr, az = k.z + sin(a) * rr;
+            Matrix4f rot = new Matrix4f().rotateY(-a).rotateZ(0.5F + 0.2F * hash(i + 9.0F));
+            Matrix4f at = new Matrix4f(k.pose).translate(ax, y, az);
+            box(
+                    solid,
+                    at,
+                    rot,
+                    0.0F,
+                    0.22F * k.size,
+                    0.0F,
+                    0.007F * k.size,
+                    0.22F * k.size,
+                    0.007F * k.size,
+                    alpha(0xFF8A6A42, k.fade));
+            // fletching: three vanes at the end
+            Matrix4f vane = new Matrix4f(at).mul(rot).translate(0.0F, 0.4F * k.size, 0.0F);
+            int feather = alpha(i == 0 ? 0xFFE02A2A : 0xFFF2F2F2, k.fade);
+            for (int v = 0; v < 3; v++) {
+                Matrix4f vm = new Matrix4f(vane).rotateY(v * TAU / 3.0F);
+                quad(
+                        solid,
+                        vm,
+                        0.0F,
+                        -0.04F * k.size,
+                        0.0F,
+                        0.035F * k.size,
+                        -0.02F * k.size,
+                        0.0F,
+                        0.03F * k.size,
+                        0.04F * k.size,
+                        0.0F,
+                        0.0F,
+                        0.04F * k.size,
+                        0.0F,
+                        feather);
+            }
+        }
+    }
+
+    /** Police tape: four striped posts round the target with yellow-and-black tape between them, fluttering. */
+    private static void policeTape(Mark k) {
+        VertexConsumer solid = shape(k.buffers, SOLID, false);
+        float settle = backOut(k.since / 0.6F);
+        float half = k.width * 1.4F * k.size * (0.4F + 0.6F * settle);
+        float postH = 1.05F * k.size;
+        float tapeY = k.y + postH * 0.9F;
+        float th = 0.075F * k.size;
+        float turn = clock * 0.05F;
+        float[][] corners = new float[4][];
+        for (int i = 0; i < 4; i++) {
+            float a = turn + (float) Math.PI / 4.0F + i * TAU / 4.0F;
+            corners[i] = new float[] {k.x + cos(a) * half * 1.41F, k.z + sin(a) * half * 1.41F};
+            // a traffic post in black and yellow bands
+            Matrix4f at = new Matrix4f(k.pose).translate(corners[i][0], k.y, corners[i][1]);
+            for (int band = 0; band < 6; band++) {
+                int c = alpha(band % 2 == 0 ? 0xFF1A1A1A : 0xFFFFC800, k.fade);
+                cylinder(
+                        solid,
+                        at,
+                        new Matrix4f(),
+                        0.03F * k.size,
+                        postH * band / 6.0F,
+                        postH * (band + 1) / 6.0F,
+                        10,
+                        c,
+                        band == 5);
+            }
+        }
+        int yellow = hurt(k, alpha(0xFFFFD400, k.fade)), black = alpha(0xFF161616, k.fade);
+        int segs = 14;
+        for (int s = 0; s < 4; s++) {
+            float[] p = corners[s], q = corners[(s + 1) % 4];
+            float dx = q[0] - p[0], dz = q[1] - p[1], len = (float) Math.sqrt(dx * dx + dz * dz);
+            // the tape's sideways normal, for the printed blocks on both faces
+            float nx = -dz / len * 0.003F, nz = dx / len * 0.003F;
+            for (int i = 0; i < segs; i++) {
+                float f0 = (float) i / segs, f1 = (float) (i + 1) / segs;
+                float sag0 = (float) Math.sin(Math.PI * f0) * 0.08F * k.size,
+                        sag1 = (float) Math.sin(Math.PI * f1) * 0.08F * k.size;
+                float fl0 = sin(clock * 6.0F + f0 * 9.0F + s) * 0.02F * k.size,
+                        fl1 = sin(clock * 6.0F + f1 * 9.0F + s) * 0.02F * k.size;
+                float x0 = p[0] + dx * f0, z0 = p[1] + dz * f0, x1 = p[0] + dx * f1, z1 = p[1] + dz * f1;
+                float y0 = tapeY - sag0 + fl0, y1 = tapeY - sag1 + fl1;
+                quad(solid, k.pose, x0, y0 - th, z0, x1, y1 - th, z1, x1, y1 + th, z1, x0, y0 + th, z0, yellow);
+                if (i % 2 == 1) {
+                    // the printed lettering, as black blocks on both faces
+                    float m0 = 0.15F, m1 = 0.85F;
+                    float bx0 = x0 + (x1 - x0) * m0, bz0 = z0 + (z1 - z0) * m0, by0 = y0 + (y1 - y0) * m0;
+                    float bx1 = x0 + (x1 - x0) * m1, bz1 = z0 + (z1 - z0) * m1, by1 = y0 + (y1 - y0) * m1;
+                    float bh = th * 0.55F;
+                    for (int face = -1; face <= 1; face += 2) {
+                        float ox = nx * face, oz = nz * face;
+                        quad(
+                                solid, k.pose, bx0 + ox, by0 - bh, bz0 + oz, bx1 + ox, by1 - bh, bz1 + oz, bx1 + ox,
+                                by1 + bh, bz1 + oz, bx0 + ox, by0 + bh, bz0 + oz, black);
+                    }
+                }
+            }
+        }
+    }
+
+    private static final int[] BALLOONS = {0xFFE8283C, 0xFF2F7FD0, 0xFFF2C21A, 0xFF3CC85A, 0xFFFF6FB0};
+
+    /** Balloons: five shiny rubber balloons above the target's head, their strings tied at its hand, bobbing in the air. */
+    private static void balloons(Mark k) {
+        VertexConsumer solid = shape(k.buffers, SOLID, false);
+        VertexConsumer light = glow(k.buffers, LIGHT, false);
+        float settle = backOut(k.since / 0.8F);
+        float tx = k.x + k.width * 0.35F, ty = k.y + k.height * 0.5F, tz = k.z;
+        int string = alpha(0xFFE8E8E8, 0.9F * k.fade);
+        for (int i = 0; i < BALLOONS.length; i++) {
+            float a = i * TAU / BALLOONS.length + sin(clock * 0.5F + i) * 0.2F;
+            float spread = 0.45F * k.size;
+            float bx = tx + cos(a) * spread + sin(clock * 1.1F + i * 2.0F) * 0.06F;
+            float bz = tz + sin(a) * spread + cos(clock * 0.9F + i * 1.7F) * 0.06F;
+            float by =
+                    k.y + k.height + (0.7F + 0.25F * hash(i + 4.0F)) * k.size * settle + sin(clock * 1.6F + i) * 0.05F;
+            float br = 0.17F * k.size;
+            // rubber balloons are bright even on their shaded side: a lighter base for the sphere's shading
+            int c = hurt(k, alpha(Fx.lerp(BALLOONS[i], 0xFFFFFFFF, 0.22F), k.fade));
+            // an egg shape, a little wider at the top, with the tied knot underneath
+            Matrix4f m = new Matrix4f(k.pose)
+                    .translate(bx, by, bz)
+                    .rotateZ(sin(clock + i) * 0.12F)
+                    .scale(1.0F, 1.18F, 1.0F);
+            sphere(solid, m, 0.0F, 0.0F, 0.0F, br, c, 0.0F);
+            float ky = by - br * 1.18F;
+            box(
+                    solid,
+                    new Matrix4f(k.pose).translate(bx, ky, bz),
+                    new Matrix4f().rotateY(0.785F),
+                    0.0F,
+                    -0.01F * k.size,
+                    0.0F,
+                    0.014F * k.size,
+                    0.014F * k.size,
+                    0.014F * k.size,
+                    shade(c, 0.8F));
+            // the rubber shine
+            sprite(
+                    light,
+                    k.pose,
+                    k.left,
+                    k.up,
+                    bx - br * 0.35F,
+                    by + br * 0.45F,
+                    bz,
+                    br * 0.35F,
+                    alpha(0xFFFFFFFF, 0.55F * k.fade));
+            // the string, swaying a little on its way down
+            int segs = 8;
+            float sy = ky - 0.02F * k.size;
+            float px = bx, py = sy, pz = bz;
+            for (int sgi = 1; sgi <= segs; sgi++) {
+                float f = (float) sgi / segs;
+                float sway = sin(clock * 2.0F + f * 5.0F + i) * 0.04F * (1.0F - f) * k.size;
+                float x = bx + (tx - bx) * f + sway, y = sy + (ty - sy) * f, z = bz + (tz - bz) * f;
+                line(solid, k, px, py, pz, x, y, z, 0.004F * k.size, string, string);
                 px = x;
                 py = y;
                 pz = z;
@@ -1367,133 +1934,40 @@ public final class TargetEsp {
         }
     }
 
-    private static final int[] BULBS = {0xFFFF3B4A, 0xFF3BFF6A, 0xFF3B8BFF, 0xFFFFD23B, 0xFFFF5BD6};
-
-    /** Garlands: a wire with coloured bulbs wound round the target, the lights chasing along it. */
-    private static void garlands(Mark k) {
+    /** Candles: a ring of wax pillar candles on the ground round the target, their flames flickering and glowing warm. */
+    private static void candles(Mark k) {
         VertexConsumer solid = shape(k.buffers, SOLID, false);
+        VertexConsumer flame = glow(k.buffers, FLAME, false);
         VertexConsumer light = glow(k.buffers, LIGHT, false);
         float settle = backOut(k.since / 0.6F);
-        float r = k.width * 0.9F * k.size * (0.4F + 0.6F * settle);
-        int bulbs = 22;
-        float px = 0, py = 0, pz = 0;
-        for (int i = 0; i <= bulbs; i++) {
-            float f = (float) i / bulbs;
-            float ang = f * TAU * 2.0F + clock * 0.4F;
-            // the wire sags a little between bulbs
-            float x = k.x + cos(ang) * r, z = k.z + sin(ang) * r;
-            float y = k.y + 0.15F + f * k.height * 0.95F - (i % 2 == 1 ? 0.04F * k.size : 0.0F);
-            if (i > 0) {
-                line(
-                        light,
-                        k,
-                        px,
-                        py,
-                        pz,
-                        x,
-                        y,
-                        z,
-                        0.012F * k.size,
-                        alpha(0xFF203018, 0.9F * k.fade),
-                        alpha(0xFF203018, 0.9F * k.fade));
-            }
-            int c = BULBS[i % BULBS.length];
-            // a chase: a wave of light running along the string
-            float on = 0.25F + 0.75F * Math.max(0.0F, sin(clock * 5.0F - i * 0.9F));
-            sphere(solid, k.pose, x, y - 0.04F * k.size, z, 0.03F * k.size, hurt(k, alpha(c, k.fade)), 0.0F);
-            sprite(
-                    light,
-                    k.pose,
-                    k.left,
-                    k.up,
-                    x,
-                    y - 0.04F * k.size,
+        float r = k.width * 1.15F * k.size * (0.4F + 0.6F * settle);
+        int n = 8;
+        int wax = alpha(0xFFF3E6C8, k.fade), wick = alpha(0xFF2A2420, k.fade);
+        for (int i = 0; i < n; i++) {
+            float a = i * TAU / n + clock * 0.05F;
+            float x = k.x + cos(a) * r, z = k.z + sin(a) * r;
+            float h = (0.16F + 0.12F * hash(i + 1.0F)) * k.size;
+            float cr = 0.04F * k.size;
+            Matrix4f at = new Matrix4f(k.pose).translate(x, k.y, z);
+            cylinder(solid, at, new Matrix4f(), cr, 0.0F, h, 12, hurt(k, wax), true);
+            // the wick and its flame: a tall drop that flickers and leans with the draught
+            line(solid, k, x, k.y + h, z, x, k.y + h + 0.02F * k.size, z, 0.004F * k.size, wick, wick);
+            float flick = 0.85F + 0.15F * sin(clock * 17.0F + i * 3.1F) * sin(clock * 7.0F + i);
+            float lean = sin(clock * 3.0F + i) * 0.01F * k.size;
+            float fy = k.y + h + 0.05F * k.size;
+            tall(flame, k, x + lean, fy, z, 0.028F * k.size, 0.055F * k.size * flick, alpha(0xFFFF9A2A, 0.9F * k.fade));
+            tall(
+                    flame,
+                    k,
+                    x + lean * 0.5F,
+                    fy - 0.01F * k.size,
                     z,
-                    0.16F * k.size * (0.5F + on),
-                    alpha(c, on * 0.8F * k.fade));
-            px = x;
-            py = y;
-            pz = z;
+                    0.014F * k.size,
+                    0.03F * k.size * flick,
+                    alpha(0xFFFFF2B0, k.fade));
+            sprite(light, k.pose, k.left, k.up, x, fy, z, 0.22F * k.size * flick, alpha(0xFFFFB050, 0.35F * k.fade));
+            pool(k, x, z, 0.35F * k.size, alpha(0xFFFFA040, 0.25F * flick * k.fade));
         }
-    }
-
-    private static final int[] ORNAMENTS = {0xFFFF3B4A, 0xFFFFD23B, 0xFF3B8BFF, 0xFFE6EEF8, 0xFFFF5BD6};
-
-    /** A Christmas tree round the target: three see-through tiers of branches, baubles, and a star on top. */
-    private static void tree(Mark k) {
-        VertexConsumer solid = shape(k.buffers, SOLID, false);
-        VertexConsumer light = glow(k.buffers, LIGHT, false);
-        VertexConsumer stars = glow(k.buffers, STAR, false);
-        float settle = backOut(k.since / 0.6F);
-        float grow = 0.3F + 0.7F * settle;
-        float base = k.width * 1.15F * k.size * grow;
-        float bottom = k.y + 0.05F;
-        float apex = k.y + (k.height + 0.6F * k.size) * grow;
-        float total = apex - bottom;
-        int segs = 18;
-        float spin = clock * 0.25F;
-        int green = alpha(0xFF2E9E4A, 0.5F * k.fade);
-        for (int tier = 0; tier < 3; tier++) {
-            // each tier: a skirt from a wide rim up to a narrow top, overlapping the one below
-            float y0 = bottom + total * tier * 0.28F;
-            float y1 = bottom + total * (tier * 0.28F + 0.5F);
-            float r0 = base * (1.0F - tier * 0.27F);
-            float r1 = base * 0.12F;
-            for (int i = 0; i < segs; i++) {
-                float a0 = spin + i * TAU / segs, a1 = spin + (i + 1) * TAU / segs;
-                float lit = 0.55F + 0.45F * Math.max(0.0F, cos((a0 + a1) * 0.5F - 0.8F));
-                int c = hurt(k, shade(green, lit * (i % 2 == 0 ? 1.0F : 0.88F)));
-                quad(
-                        solid,
-                        k.pose,
-                        k.x + cos(a0) * r0,
-                        y0,
-                        k.z + sin(a0) * r0,
-                        k.x + cos(a1) * r0,
-                        y0,
-                        k.z + sin(a1) * r0,
-                        k.x + cos(a1) * r1,
-                        y1,
-                        k.z + sin(a1) * r1,
-                        k.x + cos(a0) * r1,
-                        y1,
-                        k.z + sin(a0) * r1,
-                        c);
-            }
-            // baubles hanging on this tier's rim
-            for (int b = 0; b < 6; b++) {
-                float a = spin + b * TAU / 6.0F + tier * 0.5F;
-                float rr = r0 * 0.92F;
-                float bx = k.x + cos(a) * rr, bz = k.z + sin(a) * rr, by = y0 + 0.02F;
-                int c = ORNAMENTS[(b + tier) % ORNAMENTS.length];
-                sphere(solid, k.pose, bx, by, bz, 0.045F * k.size, alpha(c, k.fade), clock);
-                float tw = 0.4F + 0.6F * Math.max(0.0F, sin(clock * 4.0F + b * 1.3F + tier));
-                sprite(light, k.pose, k.left, k.up, bx, by, bz, 0.12F * k.size, alpha(c, tw * 0.6F * k.fade));
-            }
-        }
-        // the star on top, turning and shining
-        float pulse = 0.8F + 0.2F * sin(clock * 3.0F);
-        sprite(
-                stars,
-                k.pose,
-                k.left,
-                k.up,
-                k.x,
-                apex + 0.08F * k.size,
-                k.z,
-                0.22F * k.size * pulse,
-                alpha(0xFFFFD45A, k.fade));
-        sprite(
-                light,
-                k.pose,
-                k.left,
-                k.up,
-                k.x,
-                apex + 0.08F * k.size,
-                k.z,
-                0.5F * k.size * pulse,
-                alpha(0xFFFFE27A, 0.5F * k.fade));
-        pool(k, k.x, k.z, base * 1.05F, alpha(0xFF2E9E4A, 0.18F * k.fade));
     }
 
     /** Glowing butterflies flying figure-eights around the target, flapping hinged wings. */

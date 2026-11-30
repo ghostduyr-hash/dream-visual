@@ -252,6 +252,76 @@ final class SelfTest {
         return null;
     }
 
+    /** The real-world Target ESP looks and combined hand modes (-Ddream.selftest.esp=true), one screenshot each. */
+    private static void espAndHands(Minecraft mc) {
+        var c = mc.player.connection;
+        var zombie = dummy(mc);
+        if (tick == 5) {
+            c.sendCommand("gamerule sendCommandFeedback false");
+            c.sendCommand("difficulty easy");
+            c.sendCommand("time set day");
+            c.sendCommand("weather clear");
+            c.sendCommand("tp @s ~ ~ ~ -90 15");
+            c.sendCommand("fill ~-8 ~-1 ~-8 ~12 ~-1 ~8 grass_block");
+            c.sendCommand("fill ~-8 ~ ~-8 ~12 ~6 ~8 air");
+            c.sendCommand("item replace entity @s weapon.mainhand with diamond_sword");
+            c.sendCommand("item replace entity @s weapon.offhand with totem_of_undying");
+        }
+        if (tick == 15)
+            c.sendCommand(
+                    "summon zombie ~4.5 ~ ~ {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[90f,0f],equipment:{head:{id:\"leather_helmet\"}}}");
+        if (tick == 25) {
+            for (Module m : Modules.ALL)
+                if (m.enabled() && !(m instanceof net.dreamvisual.hud.HudModule)) m.setEnabled(false);
+            on("target_marker");
+        }
+        String[] marks = {
+            "Мечи",
+            "Скитлс",
+            "Мишура",
+            "Гирлянды",
+            "Ёлка",
+            "Лазерные прицелы",
+            "Мишень",
+            "Полицейская лента",
+            "Воздушные шары",
+            "Свечи"
+        };
+        if (tick >= 25 && tick < 40 + marks.length * 16 && zombie != null && tick % 5 == 0)
+            net.dreamvisual.hud.TargetHud.hit(zombie);
+        for (int i = 0; i < marks.length; i++) {
+            if (tick == 30 + i * 16) Modules.MARKER.style.set(marks[i]);
+            if (tick == 44 + i * 16) shot(mc, "e-target-" + i);
+        }
+        int h = 40 + marks.length * 16;
+        if (tick == h) {
+            Modules.MARKER.setEnabled(false);
+            on("hands_fx");
+            bool(Modules.HANDS_FX, "sync", true);
+            mode(Modules.HANDS_FX, "mode", "Шейдер");
+            bool(Modules.HANDS_FX, "add_fire", true);
+            bool(Modules.HANDS_FX, "add_glow", true);
+        }
+        if (tick == h + 10) shot(mc, "e-hands-shader-fire-glow");
+        if (tick == h + 12) {
+            mode(Modules.HANDS_FX, "mode", "Liquid Glass");
+            bool(Modules.HANDS_FX, "add_glow", false);
+        }
+        if (tick == h + 22) shot(mc, "e-hands-glass-fire");
+        if (tick == h + 24) { // each hand its own mix
+            bool(Modules.HANDS_FX, "sync", false);
+            mode(Modules.HANDS_FX, "mode", "Заливка");
+            bool(Modules.HANDS_FX, "add_fire", true);
+            mode(Modules.HANDS_FX, "l_mode", "Шейдер");
+            bool(Modules.HANDS_FX, "l_add_glow", true);
+        }
+        if (tick == h + 34) shot(mc, "e-hands-split-mix");
+        if (tick == h + 40) {
+            LOG.info("selftest: esp and hands done");
+            mc.stop();
+        }
+    }
+
     /**
      * The 1.12 features in a real game (-Ddream.selftest.features=true): hit colour on armour, hitbox presets, the
      * new Target ESP looks, body glow, hands, swing styles, trails and pearl particles, one screenshot each.
@@ -499,6 +569,11 @@ final class SelfTest {
                     tick = 0;
                     return;
                 }
+                if (Boolean.getBoolean("dream.selftest.esp") && mc.player != null && mc.screen == null) {
+                    phase = 41;
+                    tick = 0;
+                    return;
+                }
                 if (Boolean.getBoolean("dream.selftest.features") && mc.player != null && mc.screen == null) {
                     phase = 40;
                     tick = 0;
@@ -579,6 +654,7 @@ final class SelfTest {
             case 20 -> parkour(mc);
             case 30 -> water(mc);
             case 40 -> features(mc);
+            case 41 -> espAndHands(mc);
             default -> {}
         }
     }

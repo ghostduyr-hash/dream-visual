@@ -47,10 +47,18 @@ public final class Hands extends Module {
         final Setting.Num opacity;
         final Setting.Num speed;
         final Setting.Num size;
+        /** Fire and glow on top of the main mode: they go round the hand, so they mix with any of them. */
+        final Setting.Bool addFire;
+
+        final Setting.Colour fireColour;
+        final Setting.Num fireSize;
+        final Setting.Bool addGlow;
+        final Setting.Colour glowColour;
+        final Setting.Num glowSize;
 
         Side(String key, String label, BooleanSupplier shown) {
             this.mode = Hands.this
-                    .add(new Setting.Mode(key + "mode", label + "Режим", FIRE, MODES))
+                    .add(new Setting.Mode(key + "mode", label + "Основной режим", FIRE, MODES))
                     .showIf(shown);
             this.shader = Hands.this
                     .add(new Setting.Mode(key + "shader", label + "Шейдер", "Nebula", HandShaders.MODES))
@@ -70,10 +78,37 @@ public final class Hands extends Module {
             this.size = Hands.this
                     .add(new Setting.Num(key + "size", label + "Размер", 1.0, 0.3, 3.0, 0.05, "×"))
                     .showIf(() -> shown.getAsBoolean() && (this.mode.is(FIRE) || this.mode.is(GLOW)));
+            this.addFire = Hands.this
+                    .add(new Setting.Bool(key + "add_fire", label + "+ Огонь вокруг", false))
+                    .showIf(() -> shown.getAsBoolean() && !this.mode.is(FIRE));
+            this.fireColour = Hands.this
+                    .add(new Setting.Colour(key + "fire_color", label + "Цвет огня", false, 0xFFFF6A1A))
+                    .showIf(() -> shown.getAsBoolean() && this.addFire.on() && !this.mode.is(FIRE));
+            this.fireSize = Hands.this
+                    .add(new Setting.Num(key + "fire_size", label + "Высота огня", 1.0, 0.3, 3.0, 0.05, "×"))
+                    .showIf(() -> shown.getAsBoolean() && this.addFire.on() && !this.mode.is(FIRE));
+            this.addGlow = Hands.this
+                    .add(new Setting.Bool(key + "add_glow", label + "+ Свечение вокруг", false))
+                    .showIf(() -> shown.getAsBoolean() && !this.mode.is(GLOW));
+            this.glowColour = Hands.this
+                    .add(new Setting.Colour(key + "glow_color", label + "Цвет свечения", false, 0xFF5BC8FF))
+                    .showIf(() -> shown.getAsBoolean() && this.addGlow.on() && !this.mode.is(GLOW));
+            this.glowSize = Hands.this
+                    .add(new Setting.Num(key + "glow_size", label + "Размер свечения", 1.0, 0.3, 3.0, 0.05, "×"))
+                    .showIf(() -> shown.getAsBoolean() && this.addGlow.on() && !this.mode.is(GLOW));
         }
 
         boolean active() {
-            return !this.mode.is(NONE);
+            return !this.mode.is(NONE) || this.addFire.on() || this.addGlow.on();
+        }
+
+        /** Glow drawn round the hand on top of the main mode? (Not when the main mode is glow itself.) */
+        boolean glowOverlay() {
+            return this.addGlow.on() && !this.mode.is(GLOW);
+        }
+
+        boolean fireOverlay() {
+            return this.addFire.on() && !this.mode.is(FIRE);
         }
 
         /** The hand shader's mode number for this side (see arc_hand.fsh). */
@@ -122,7 +157,7 @@ public final class Hands extends Module {
         super(
                 "hands_fx",
                 "Hands",
-                "Эффекты на руках от 1-го лица: огонь, шейдер, свечение, заливка, Liquid Glass — для обеих рук или своё для каждой",
+                "Эффекты на руках от 1-го лица: шейдер, заливка или Liquid Glass, и к ним огонь и свечение вокруг — для обеих рук или своё для каждой",
                 Category.HANDS,
                 false);
     }

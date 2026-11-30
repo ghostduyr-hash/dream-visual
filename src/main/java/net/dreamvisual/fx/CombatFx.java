@@ -254,7 +254,7 @@ public final class CombatFx {
                     Vec3 world = p.at.add(p.drift * (double) t, (double) t * 0.9, 0.0);
                     double[] s = Projection.toScreen(world, sw, sh);
                     // the number is drawn over the HUD, so a wall between the camera and it hides it by hand
-                    if (s != null && !behindWall(world)) {
+                    if (s != null && !this.hidden(p, world)) {
                         float pop = t < 0.12F ? 0.6F + t / 0.12F * 0.6F : 1.2F - Math.min(0.2F, (t - 0.12F) * 0.5F);
                         int px = Math.round((float) ((double) (22.0F * base)
                                 * this.size.get()
@@ -274,6 +274,25 @@ public final class CombatFx {
                     }
                 }
             }
+        }
+
+        /** Each number's last wall check: when it was made and what it said. */
+        private final Map<Pop, long[]> walls = new java.util.IdentityHashMap<>();
+
+        /** The wall check, redone every 60 ms instead of every frame (a number drifts a few pixels in that time). */
+        private boolean hidden(Pop p, Vec3 world) {
+            long now = System.currentTimeMillis();
+            long[] w = this.walls.get(p);
+            if (w == null || now - w[0] > 60L) {
+                if (w == null) {
+                    if (this.walls.size() > 128) this.walls.keySet().retainAll(this.pops);
+                    w = new long[2];
+                    this.walls.put(p, w);
+                }
+                w[0] = now;
+                w[1] = behindWall(world) ? 1L : 0L;
+            }
+            return w[1] == 1L;
         }
 
         /** Is a solid block between the camera and this point? */
@@ -624,7 +643,12 @@ public final class CombatFx {
                 "Скитлс",
                 "Мишура",
                 "Гирлянды",
-                "Ёлка"));
+                "Ёлка",
+                "Лазерные прицелы",
+                "Мишень",
+                "Полицейская лента",
+                "Воздушные шары",
+                "Свечи"));
         public final Setting.Num size = this.add(new Setting.Num("size", "Размер", 1.0, 0.5, 2.0, 0.05, "×"));
         public final Setting.Num speed = this.add(new Setting.Num("speed", "Скорость", 1.0, 0.0, 4.0, 0.05, "×"));
         public final Setting.Bool hurtTint = this.add(new Setting.Bool("hurt_tint", "Краснеть при ударе", true));
@@ -638,7 +662,7 @@ public final class CombatFx {
             super(
                     "target_marker",
                     "Маркер цели",
-                    "Target ESP: дуги, ореол, кристаллы, Уно, сакура, души, снег, сердечки, руны, молнии, бабочки, планеты, огонь, голограмма, созвездие, пузыри, ДНК, мечи, скитлс, мишура, гирлянды и ёлка",
+                    "Target ESP: дуги, ореол, кристаллы, Уно, сакура, души, снег, сердечки, руны, молнии, бабочки, планеты, огонь, голограмма, созвездие, пузыри, ДНК, мечи, скитлс, мишура, гирлянды, ёлка, лазерные прицелы, мишень, полицейская лента, воздушные шары и свечи",
                     Category.COMBAT,
                     false);
             this.colour.set(0xFFF43F5E);

@@ -335,6 +335,7 @@ public final class Hitboxes extends Module {
         if (mc().level != null && mc().player != null) {
             double r2 = this.range.get() * this.range.get();
             List<Box> boxes = new ArrayList<>();
+            this.frameLines.clear();
             int index = 0;
 
             for (Entity e : mc().level.entitiesForRendering()) {
@@ -428,7 +429,8 @@ public final class Hitboxes extends Module {
             float strength,
             boolean glowPass) {
         double h = Math.max(0.001, box.b.maxY - box.b.minY);
-        for (Vec3[] seg : this.lines(box, cam, time)) {
+        // the frame is the same for the solid pass and the glow passes: built once a frame
+        for (Vec3[] seg : this.frameLines.computeIfAbsent(box, bx -> this.lines(bx, cam, time))) {
             this.segment(vc, pose, cam, box, seg[0], seg[1], h, time, perPx, px, strength, glowPass);
         }
     }
@@ -665,6 +667,9 @@ public final class Hitboxes extends Module {
                     col[i]);
         }
     }
+
+    /** Each box's lines for this frame. */
+    private final java.util.Map<Box, List<Vec3[]>> frameLines = new java.util.IdentityHashMap<>();
 
     private static record Box(Entity e, AABB b, int index) {}
 }

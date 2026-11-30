@@ -1646,17 +1646,50 @@ vec3 sir_dispatch(int mode, vec2 uv, float t) {
 // ---- Dream Visual "Hands": fire and glow round the hand's silhouette (modes 40, 41), and the plain hand (42).
 // For these modes HandShaderOnly carries the effect's size instead of the "pattern only" switch.
 
-vec4 hand_fire(vec4 hand, vec2 uv, float t, float size) {
+// a lighter fbm (3 octaves) for the sway of the flames: the flame shape is the same, the detail it loses was
+// finer than a pixel at the flames' scale
+float fbm3(vec2 x) {
+    float v = 0.0;
+    float a = 0.5;
+    mat2 rot = mat2(cos(0.5), sin(0.5), -sin(0.5), cos(0.5));
+    for (int i = 0; i < 3; ++i) {
+        v += a * common_noise(x);
+        x = rot * x * 2.0 + vec2(100.0);
+        a *= 0.5;
+    }
+    return v / 0.875;
+}
+
+// is there any hand in a rough box below and around this pixel? (most of the screen has none: skip the work there)
+bool hand_near(vec2 uv, vec2 px, float reachDown, float side, float up) {
+    for (int i = 0; i <= 4; i++) {
+        float d = float(i) / 4.0;
+        if (texture(Sampler0, uv + vec2(0.0, -d * reachDown) * px).a > 0.004) return true;
+        if (texture(Sampler0, uv + vec2(-side, -d * reachDown + up) * px).a > 0.004) return true;
+        if (texture(Sampler0, uv + vec2(side, -d * reachDown + up) * px).a > 0.004) return true;
+    }
+    return false;
+}
+
+vec4 hand_fire(vec4 hand, vec2 uv, float t, float size, bool overlay) {
     vec2 px = 1.0 / Resolution;
     float reach = 70.0 * max(size, 0.2);
+    if (hand.a <= 0.004 && !hand_near(uv, px, reach, reach * 0.3, 0.0)) return vec4(0.0);
     float heat = 0.0;
+    // the sideways sway at three heights, blended between them: was one noise per sample
+    vec2 base = vec2(uv.x * 9.0, uv.y * 5.0 - t * 2.2);
+    float s0 = fbm3(base) - 0.5;
+    float s1 = fbm3(base + vec2(1.0, 0.0)) - 0.5;
+    float s2 = fbm3(base + vec2(2.0, 0.0)) - 0.5;
     // flames rise: a pixel burns when there is hand somewhere below it, nearer meaning hotter
     for (int i = 1; i <= 14; i++) {
         float d = float(i) / 14.0;
-        float sway = (fbm(vec2(uv.x * 9.0 + d * 2.0, uv.y * 5.0 - t * 2.2)) - 0.5) * 0.7 * d * reach;
+        float s = d < 0.5 ? mix(s0, s1, d * 2.0) : mix(s1, s2, d * 2.0 - 1.0);
+        float sway = s * 0.7 * d * reach;
         float a = texture(Sampler0, uv + vec2(sway, -d * reach) * px).a;
         heat = max(heat, a * (1.0 - d));
     }
+    if (heat <= 0.0 && hand.a <= 0.004) return vec4(0.0);
     float n = fbm(vec2(uv.x * 12.0, uv.y * 8.0 - t * 3.4));
     heat *= smoothstep(0.12, 0.85, n * 0.9 + heat * 0.7);
     vec3 mid = HandColor.rgb;
@@ -1665,13 +1698,26 @@ vec4 hand_fire(vec4 hand, vec2 uv, float t, float size) {
     vec3 flame = mix(dark, mid, smoothstep(0.05, 0.45, heat));
     flame = mix(flame, hot, smoothstep(0.45, 0.95, heat));
     float flameA = clamp(heat * 1.6, 0.0, 1.0) * HandColor.a;
+    // on top of another mode: only the flames round the hand, the hand itself is that mode's
+    if (overlay) return vec4(flame, flameA * (1.0 - hand.a));
     vec3 handRgb = mix(hand.rgb, hand.rgb * (mid * 1.4 + 0.25), 0.4);
     return vec4(mix(flame, handRgb, hand.a), max(hand.a, flameA));
 }
 
-vec4 hand_glow(vec4 hand, vec2 uv, float t, float size) {
+vec4 hand_glow(vec4 hand, vec2 uv, float t, float size, bool overlay) {
     vec2 px = 1.0 / Resolution;
     float radius = 16.0 * max(size, 0.2) + 2.0;
+    // nothing of the hand within the glow's reach: nothing to draw (checked on the outer ring and halfway)
+    if (hand.a <= 0.004) {
+        bool any = false;
+        for (int k = 0; k < 10 && !any; k++) {
+            float a = 6.2831853 * float(k) / 10.0;
+            vec2 dir = vec2(cos(a), sin(a));
+            any = texture(Sampler0, uv + dir * radius * px).a > 0.004
+                    || texture(Sampler0, uv + dir * radius * 0.5 * px).a > 0.004;
+        }
+        if (!any) return vec4(0.0);
+    }
     float acc = 0.0;
     float wsum = 0.0;
     for (int r = 1; r <= 4; r++) {
@@ -1686,6 +1732,7 @@ vec4 hand_glow(vec4 hand, vec2 uv, float t, float size) {
     float g = acc / wsum;
     float pulse = 0.85 + 0.15 * sin(t * 3.0);
     float glowA = clamp(g * 2.0, 0.0, 1.0) * (1.0 - hand.a) * pulse * HandColor.a;
+    if (overlay) return vec4(HandColor.rgb, glowA);
     vec3 rgb = mix(HandColor.rgb, hand.rgb + HandColor.rgb * 0.25, hand.a);
     return vec4(rgb, max(hand.a, glowA));
 }
@@ -1694,8 +1741,12 @@ void main() {
     vec4 hand = texture(Sampler0, TexCoord);
     int mode = int(HandShaderMode + 0.5);
 
-    if (mode == 40 || mode == 41) {
-        vec4 fx = mode == 40 ? hand_fire(hand, TexCoord, Time, HandShaderOnly) : hand_glow(hand, TexCoord, Time, HandShaderOnly);
+    // 40 fire, 41 glow (each with the hand), 43 glow and 44 fire round the hand only: drawn over another mode
+    if (mode == 40 || mode == 41 || mode == 43 || mode == 44) {
+        bool overlay = mode >= 43;
+        vec4 fx = (mode == 40 || mode == 44)
+                ? hand_fire(hand, TexCoord, Time, HandShaderOnly, overlay)
+                : hand_glow(hand, TexCoord, Time, HandShaderOnly, overlay);
         if (fx.a <= 0.004) {
             discard;
         }
