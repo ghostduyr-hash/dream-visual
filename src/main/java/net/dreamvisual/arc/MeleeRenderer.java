@@ -67,6 +67,9 @@ public final class MeleeRenderer {
     private String holyKey;
     private boolean holyPresent;
     private boolean primaryClaimed;
+    /** The glove texture for the arms drawn this frame, or null for bare hands. */
+    private net.minecraft.resources.Identifier glove;
+
     private boolean handMirrored;
     private MeleeSkeleton handModel;
     private ItemStack handItem;
@@ -272,6 +275,8 @@ public final class MeleeRenderer {
                 this.submitGeometry(bones, model, design, pose, collector, light, mirrored);
                 this.submitFlash(bones, model, pose, collector, animator.flash(), animator.flashSpin());
                 if (primary) {
+                    boolean slim = player.getSkin().model() == net.minecraft.world.entity.player.PlayerModelType.SLIM;
+                    this.glove = Gloves.texture(skins.gloves.index(), skins.gloveColour.index(), slim);
                     this.submitArm(
                             bones, model, model.getRightHandBone(), true, mirrored, player, pose, collector, light);
                     if (!skins.leavesOtherHand(player, hand)) {
@@ -983,6 +988,19 @@ public final class MeleeRenderer {
                 } else {
                     renderer.renderLeftHand(
                             pose, collector, light, skin, player.isModelPartShown(PlayerModelPart.LEFT_SLEEVE));
+                }
+
+                // gloves: the same arm again with the glove texture (only the hand end is painted), a hair larger so
+                // it sits on top of the skin and its sleeve instead of flickering with them
+                if (this.glove != null) {
+                    pose.pushPose();
+                    pose.scale(1.015F, 1.006F, 1.015F);
+                    if (drawRight) {
+                        renderer.renderRightHand(pose, collector, light, this.glove, true);
+                    } else {
+                        renderer.renderLeftHand(pose, collector, light, this.glove, true);
+                    }
+                    pose.popPose();
                 }
 
                 pose.popPose();

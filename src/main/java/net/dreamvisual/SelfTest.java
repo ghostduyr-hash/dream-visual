@@ -256,6 +256,43 @@ final class SelfTest {
         for (var s : m.settings) if (s.key.equals(key) && s instanceof net.dreamvisual.core.Setting.Num n) n.set(value);
     }
 
+    /** CS Knives gloves: each kind in a different colourway (-Ddream.selftest.gloves=true). */
+    private static void gloves(Minecraft mc) {
+        var c = mc.player.connection;
+        if (tick == 5) {
+            c.sendCommand("gamerule sendCommandFeedback false");
+            c.sendCommand("time set day");
+            c.sendCommand("item replace entity @s weapon.mainhand with diamond_sword");
+            for (Module m : Modules.ALL)
+                if (m.enabled() && !(m instanceof net.dreamvisual.hud.HudModule)) m.setEnabled(false);
+            mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+            on("arc_melee");
+            num(Modules.KNIVES, "hand_fov", 60.0); // a little closer, so the gloves fill more of the picture
+        }
+        String[][] steps = {
+            {"Спортивные", "Классика"},
+            {"Водительские", "Кофе"},
+            {"Обмотки", "Пустыня"},
+            {"Мото", "Неон"},
+            {"Тактические", "Лесной камуфляж"},
+            {"Спортивные", "Сакура"},
+            {"Мото", "Лава"}
+        };
+        for (int i = 0; i < steps.length; i++) {
+            if (tick == 60 + i * 24) {
+                mode(Modules.KNIVES, "gloves", steps[i][0]);
+                mode(Modules.KNIVES, "glove_colour", steps[i][1]);
+            }
+            if (tick == 72 + i * 24 || tick == 80 + i * 24) shot(mc, "g-" + i + "-" + (tick - 60 - i * 24));
+        }
+        if (tick == 60 + steps.length * 24) {
+            mode(Modules.KNIVES, "gloves", "Без перчаток");
+            num(Modules.KNIVES, "hand_fov", 70.0);
+            LOG.info("selftest: gloves done");
+            mc.stop();
+        }
+    }
+
     /** Aura in a range of its looks, from the front in third person (-Ddream.selftest.aura=true). */
     private static void aura(Minecraft mc) {
         var c = mc.player.connection;
@@ -641,6 +678,11 @@ final class SelfTest {
                     tick = 0;
                     return;
                 }
+                if (Boolean.getBoolean("dream.selftest.gloves") && mc.player != null && mc.screen == null) {
+                    phase = 44;
+                    tick = 0;
+                    return;
+                }
                 if (Boolean.getBoolean("dream.selftest.aura") && mc.player != null && mc.screen == null) {
                     phase = 43;
                     tick = 0;
@@ -739,6 +781,7 @@ final class SelfTest {
             case 41 -> espAndHands(mc);
             case 42 -> knife(mc);
             case 43 -> aura(mc);
+            case 44 -> gloves(mc);
             default -> {}
         }
     }

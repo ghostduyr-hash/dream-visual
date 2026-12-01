@@ -44,6 +44,10 @@ public final class MeleeSkins extends Module {
 
     public final Setting.Num skinScale;
     public final Setting.Num fov;
+    /** Gloves on the first-person arms: the kind and its colourway. */
+    public final Setting.Mode gloves;
+
+    public final Setting.Mode gloveColour;
     private static final float HAND_ITEM_SIZE = 0.5F;
     private static final float SHIELD_SIZE = 0.75F;
     private static MeleeDesign studioDesign;
@@ -100,6 +104,11 @@ public final class MeleeSkins extends Module {
                 .showIf(this.firstPerson::on);
         this.fov = this.add(new Setting.Num("hand_fov", "FOV рук", 70.0, 40.0, 110.0, 1.0, "°"))
                 .showIf(this.firstPerson::on);
+        this.gloves = this.add(new Setting.Mode("gloves", "Перчатки", Gloves.NONE, Gloves.KINDS))
+                .showIf(this.firstPerson::on);
+        this.gloveColour = this.add(new Setting.Mode(
+                        "glove_colour", "Раскраска перчаток", Gloves.COLOURWAYS[0].name(), Gloves.colourwayNames()))
+                .showIf(() -> this.firstPerson.on() && !this.gloves.is(Gloves.NONE));
     }
 
     /**
