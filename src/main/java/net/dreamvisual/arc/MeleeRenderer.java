@@ -263,6 +263,7 @@ public final class MeleeRenderer {
                 this.applyViewAnchor(model, pose, aim);
                 this.buildWorld(bones, model, animator.pose(), animator.hidden());
                 this.placeHands(bones, model, design, skins, player, hand, primary);
+                this.scaleHands(bones, model, skins.handScale.f());
                 if (primary) {
                     this.handBase = pose.last().copy();
                     this.handAnimator = animator;
@@ -288,6 +289,20 @@ public final class MeleeRenderer {
 
                 return true;
             }
+        }
+    }
+
+    /**
+     * "Размер рук": the whole rig (both arms and the skin) grown or shrunk about the right fist, so the hand stays
+     * where it is on screen and only its size changes.
+     */
+    private void scaleHands(MeleeBuffer bones, MeleeSkeleton model, float scale) {
+        int bone = model.getRightHandBone();
+        if (scale == 1.0F || bone < 0) return;
+        Vector3f f = fist(model, bones, bone, true, new Vector3f());
+        Matrix4f m = new Matrix4f().translate(f).scale(scale).translate(-f.x, -f.y, -f.z);
+        for (int i = 0; i < model.boneCount(); i++) {
+            bones.world[i].set(new Matrix4f(m).mul(bones.world[i]));
         }
     }
 

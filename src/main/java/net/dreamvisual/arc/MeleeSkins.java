@@ -39,6 +39,11 @@ public final class MeleeSkins extends Module {
     public final Setting.Bool thirdPerson;
     public final Setting.Num thirdScale;
     public final Setting.Sizes sizes;
+    /** First person, on top of each skin's own place and size: the whole arm, the skin alone, and the hands' FOV. */
+    public final Setting.Num handScale;
+
+    public final Setting.Num skinScale;
+    public final Setting.Num fov;
     private static final float HAND_ITEM_SIZE = 0.5F;
     private static final float SHIELD_SIZE = 0.75F;
     private static MeleeDesign studioDesign;
@@ -82,6 +87,34 @@ public final class MeleeSkins extends Module {
                 "×"));
         this.thirdScale = (Setting.Num) num.showIf(this.thirdPerson::on);
         this.sizes = (this.add(new Setting.Sizes("fp_sizes", "Размеры от 1-го лица"))).showIf(() -> false);
+        this.handScale = this.add(new Setting.Num("hand_scale", "Размер рук", 1.0, 0.5, 1.6, 0.05, "×"))
+                .showIf(this.firstPerson::on);
+        this.skinScale = this.add(new Setting.Num(
+                        "skin_scale",
+                        slot == MeleeSlot.BOW ? "Размер оружия" : "Размер ножа",
+                        1.0,
+                        0.5,
+                        2.0,
+                        0.05,
+                        "×"))
+                .showIf(this.firstPerson::on);
+        this.fov = this.add(new Setting.Num("hand_fov", "FOV рук", 70.0, 40.0, 110.0, 1.0, "°"))
+                .showIf(this.firstPerson::on);
+    }
+
+    /**
+     * The field of view the hands are drawn with while this skin is in hand in first person (the game's own is 70):
+     * lower brings the arm and knife closer and larger, higher pushes them away, as viewmodel_fov in CS.
+     */
+    public static float handFov(float vanilla) {
+        LocalPlayer p = player();
+        if (p == null || !Minecraft.getInstance().options.getCameraType().isFirstPerson()) return vanilla;
+        for (MeleeSkins s : new MeleeSkins[] {Modules.KNIVES, Modules.GUNS}) {
+            if (s.rendersFirstPerson(p.getMainHandItem()) || s.rendersFirstPerson(p.getOffhandItem())) {
+                return vanilla + (s.fov.f() - 70.0F);
+            }
+        }
+        return vanilla;
     }
 
     /** The AWP and any other gun drawn in place of a bow; the bow itself still shoots as it always does. */
@@ -279,6 +312,8 @@ public final class MeleeSkins extends Module {
 
     public Placement placement(String key) {
         float size = (float) Math.max(0.2, Math.min(3.0, this.sizes.of(key)));
+        // the knife (not the hand beside it) also takes the "Размер ножа" slider
+        if (key.startsWith("knife:") && !key.endsWith("/hand")) size *= this.skinScale.f();
         return new Placement(
                 (float) this.sizes.of(axisKey(key, "x"), 0.0),
                 (float) this.sizes.of(axisKey(key, "y"), 0.0),

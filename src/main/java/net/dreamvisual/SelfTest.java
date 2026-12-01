@@ -252,6 +252,49 @@ final class SelfTest {
         return null;
     }
 
+    private static void num(Module m, String key, double value) {
+        for (var s : m.settings) if (s.key.equals(key) && s instanceof net.dreamvisual.core.Setting.Num n) n.set(value);
+    }
+
+    /** CS Knives: hand size, knife size and the hands' FOV (-Ddream.selftest.knife=true), one screenshot each. */
+    private static void knife(Minecraft mc) {
+        var c = mc.player.connection;
+        if (tick == 5) {
+            c.sendCommand("gamerule sendCommandFeedback false");
+            c.sendCommand("time set day");
+            c.sendCommand("tp @s ~ ~ ~ -90 10");
+            c.sendCommand("item replace entity @s weapon.mainhand with diamond_sword");
+            for (Module m : Modules.ALL)
+                if (m.enabled() && !(m instanceof net.dreamvisual.hud.HudModule)) m.setEnabled(false);
+            mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+            on("arc_melee");
+        }
+        Object[][] steps = {
+            {"k-default", 1.0, 1.0, 70.0},
+            {"k-hand-big", 1.4, 1.0, 70.0},
+            {"k-hand-small", 0.7, 1.0, 70.0},
+            {"k-knife-big", 1.0, 1.7, 70.0},
+            {"k-fov-50", 1.0, 1.0, 50.0},
+            {"k-fov-100", 1.0, 1.0, 100.0},
+        };
+        for (int i = 0; i < steps.length; i++) {
+            if (tick == 100 + i * 25) {
+                num(Modules.KNIVES, "hand_scale", (Double) steps[i][1]);
+                num(Modules.KNIVES, "skin_scale", (Double) steps[i][2]);
+                num(Modules.KNIVES, "hand_fov", (Double) steps[i][3]);
+            }
+            if (tick == 112 + i * 25 || tick == 116 + i * 25 || tick == 120 + i * 25)
+                shot(mc, steps[i][0] + "-" + (tick - 100 - i * 25));
+        }
+        if (tick == 100 + steps.length * 25) {
+            num(Modules.KNIVES, "hand_scale", 1.0);
+            num(Modules.KNIVES, "skin_scale", 1.0);
+            num(Modules.KNIVES, "hand_fov", 70.0);
+            LOG.info("selftest: knife done");
+            mc.stop();
+        }
+    }
+
     /** The real-world Target ESP looks and combined hand modes (-Ddream.selftest.esp=true), one screenshot each. */
     private static void espAndHands(Minecraft mc) {
         var c = mc.player.connection;
@@ -569,6 +612,11 @@ final class SelfTest {
                     tick = 0;
                     return;
                 }
+                if (Boolean.getBoolean("dream.selftest.knife") && mc.player != null && mc.screen == null) {
+                    phase = 42;
+                    tick = 0;
+                    return;
+                }
                 if (Boolean.getBoolean("dream.selftest.esp") && mc.player != null && mc.screen == null) {
                     phase = 41;
                     tick = 0;
@@ -655,6 +703,7 @@ final class SelfTest {
             case 30 -> water(mc);
             case 40 -> features(mc);
             case 41 -> espAndHands(mc);
+            case 42 -> knife(mc);
             default -> {}
         }
     }
