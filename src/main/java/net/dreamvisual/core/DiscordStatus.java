@@ -45,19 +45,64 @@ import net.minecraft.client.multiplayer.ServerData;
  * The Application ID comes with the online part of the mod; a build without it shows no status.
  */
 public final class DiscordStatus extends Module {
+    /**
+     * Dream Visual's own Discord application: its name, "Dream Visual", is the first line of the status. Used when the
+     * online part does not give one; -Ddream.discord.app=<id> overrides both (for testing another application).
+     */
+    static final String APP_ID = "1577396957431857263";
+
+    /** Where the spinning logo GIFs (tools/DiscordLogo.java renders them) are served from: the public repository. */
+    private static final String LOGO_URL =
+            "https://raw.githubusercontent.com/ghostduyr-hash/dream-visual/main/discord/logo-";
+
+    private static final String[] COLOUR_NAMES = {
+        "Фиолетовый",
+        "Синий",
+        "Голубой",
+        "Бирюзовый",
+        "Зелёный",
+        "Жёлтый",
+        "Оранжевый",
+        "Красный",
+        "Розовый",
+        "Белый",
+        "Золотой",
+        "Радуга"
+    };
+    private static final String[] COLOUR_IDS = {
+        "violet", "blue", "cyan", "teal", "green", "yellow", "orange", "red", "pink", "white", "gold", "rainbow"
+    };
+
+    private static final String TIME_GAME = "С запуска игры";
+    private static final String TIME_SERVER = "На текущем сервере";
+    private static final String TIME_TOTAL = "Всего наиграно";
+    private static final String TIME_NONE = "Не показывать";
+
+    private final Setting.Mode logo =
+            this.add(new Setting.Mode("logo_color", "Цвет логотипа", "Фиолетовый", COLOUR_NAMES));
+    private final Setting.Mode time =
+            this.add(new Setting.Mode("time", "Время", TIME_SERVER, TIME_GAME, TIME_SERVER, TIME_TOTAL, TIME_NONE));
+    private final Setting.Bool nick = this.add(new Setting.Bool("nick", "Показывать ник", true));
     private final Setting.Bool server = this.add(new Setting.Bool("server", "Показывать сервер", true));
+    private final Setting.Bool numericIp = this.add(new Setting.Bool("numeric_ip", "Показывать цифровые IP", false))
+            .showIf(this.server::on);
+    /** Seconds played in worlds and on servers, over all sessions, for "Всего наиграно". */
+    private final Setting.Num played = this.add(new Setting.Num("played_total", "Наиграно", 0.0, 0.0, 1.0E9, 1.0, " с"))
+            .showIf(() -> false);
 
     private volatile String wanted = ""; // the activity to show, as JSON; "" = none
     private volatile boolean running;
     private String where = "";
     private long since = System.currentTimeMillis() / 1000;
+    private final long launched = System.currentTimeMillis() / 1000;
+    private long lastCount = System.currentTimeMillis();
     private int ticks;
 
     public DiscordStatus() {
         super(
                 "discord_status",
                 "Статус в Discord",
-                "Показывает в профиле Discord, что ты играешь с Dream Visual: логотип, версию и сервер",
+                "Статус в профиле Discord: вращающийся 3D-логотип Dream Visual в выбранном цвете, твой ник, сервер и время",
                 Category.UTILITY,
                 true);
     }
@@ -80,35 +125,59 @@ public final class DiscordStatus extends Module {
         if (!this.running) this.onEnable(); // on by default: the first tick starts the line
         if (++this.ticks % 40 != 0) return; // every two seconds is plenty
         Minecraft mc = Minecraft.getInstance();
+        long nowMs = System.currentTimeMillis();
+        // count the time played in a world, for "Всего наиграно"
+        if (mc.level != null) this.played.set(this.played.get() + (nowMs - this.lastCount) / 1000.0);
+        this.lastCount = nowMs;
         String now;
-        String details;
+        String place; // the third line: the server, or where the player is
         if (mc.level == null) {
             now = "menu";
-            details = "В главном меню";
+            place = "В главном меню";
         } else if (mc.hasSingleplayerServer()) {
             now = "single";
-            details = "Одиночная игра";
+            place = "Одиночная игра";
         } else {
             ServerData d = mc.getCurrentServer();
-            String host = d == null ? "" : shownHost(d.ip);
+            String host = d == null ? "" : shownHost(d.ip, this.numericIp.on());
             now = "server:" + host;
-            details = !this.server.on() || host.isEmpty() ? "Играет на сервере" : "Сервер: " + host;
+            place = !this.server.on() || host.isEmpty() ? "Играет на сервере" : host;
         }
         if (!now.equals(this.where)) {
             this.where = now;
-            this.since = System.currentTimeMillis() / 1000;
+            this.since = nowMs / 1000;
         }
-        this.wanted = details + "\n" + this.since + "\n" + this.server.on();
+        long start =
+                switch (this.time.get()) {
+                    case TIME_GAME -> this.launched;
+                    case TIME_TOTAL -> nowMs / 1000 - Math.round(this.played.get());
+                    case TIME_NONE -> 0L;
+                    default -> this.since;
+                };
+        String name = this.nick.on() ? mc.getUser().getName() : "";
+        String colour = COLOUR_IDS[this.logo.index()];
+        // the lines, joined for the Discord thread: nick, place, start of the timer, logo colour
+        this.wanted = name + "\n" + place + "\n" + start + "\n" + colour;
     }
 
-    /** The server's name as the player typed it, without the port. A bare IP stays hidden: it may be someone's home. */
-    static String shownHost(String ip) {
+    /**
+     * The server's address as the player typed it, without the port. A bare IP is shown only when the player asks for it
+     * (it may be someone's home); a LAN address or an IPv6 one never.
+     */
+    static String shownHost(String ip, boolean numeric) {
         if (ip == null) return "";
         String h = ip.trim().toLowerCase(Locale.ROOT);
         if (h.startsWith("[")) return ""; // IPv6
         int colon = h.lastIndexOf(':');
         if (colon > 0) h = h.substring(0, colon);
-        if (h.matches("[0-9.]+") || h.equals("localhost") || h.length() > 48) return "";
+        if (h.equals("localhost") || h.length() > 48) return "";
+        if (h.matches("[0-9.]+")) {
+            boolean lan = h.startsWith("10.")
+                    || h.startsWith("192.168.")
+                    || h.startsWith("127.")
+                    || h.matches("172\\.(1[6-9]|2[0-9]|3[01])\\..*");
+            return numeric && !lan ? h : "";
+        }
         return h;
     }
 
@@ -152,29 +221,41 @@ public final class DiscordStatus extends Module {
         if (pipe != null) pipe.close(); // the line closes: the status is gone
     }
 
+    /** The application to show the status as: the test override, the online part's, or Dream Visual's own. */
     private static String[] appInfo() {
-        return Sync.discordInfo();
+        String forced = System.getProperty("dream.discord.app", "");
+        String[] online = Sync.discordInfo();
+        String app = !forced.isEmpty() ? forced : !online[0].isEmpty() ? online[0] : APP_ID;
+        return new String[] {app, online[1]};
     }
 
+    /**
+     * The status: Discord shows the application's name (Dream Visual) on top, then the nick, then the server, then the
+     * timer; the big picture is the spinning 3D logo in the chosen colour.
+     */
     private static JsonObject activity(String want, String invite) {
-        String[] p = want.split("\n");
+        String[] p = want.split("\n", -1);
         String version = FabricLoader.getInstance()
                 .getModContainer(DreamVisual.ID)
                 .map(c -> c.getMetadata().getVersion().getFriendlyString())
                 .orElse("");
         JsonObject act = new JsonObject();
         act.addProperty("type", 0);
-        act.addProperty("details", p[0]);
-        act.addProperty("state", "Dream Visual " + version);
-        JsonObject stamps = new JsonObject();
-        stamps.addProperty("start", Long.parseLong(p[1]));
-        act.add("timestamps", stamps);
+        // Discord needs at least two characters in a line, and shows none of an empty one
+        if (p[0].length() >= 2) act.addProperty("details", p[0]);
+        if (p[1].length() >= 2) act.addProperty("state", p[1]);
+        long start = Long.parseLong(p[2]);
+        if (start > 0) {
+            JsonObject stamps = new JsonObject();
+            stamps.addProperty("start", start);
+            act.add("timestamps", stamps);
+        }
         JsonObject assets = new JsonObject();
-        assets.addProperty("large_image", "logo");
+        assets.addProperty("large_image", LOGO_URL + p[3] + ".gif");
         assets.addProperty("large_text", "Dream Visual " + version);
         act.add("assets", assets);
         JsonArray buttons = new JsonArray();
-        buttons.add(button("Dream Visual", "https://github.com/arcanic-su/arcanic"));
+        buttons.add(button("Dream Visual", "https://github.com/ghostduyr-hash/dream-visual/releases/tag/launcher"));
         if (!invite.isEmpty()) buttons.add(button("Discord", invite));
         act.add("buttons", buttons);
         JsonObject args = new JsonObject();
