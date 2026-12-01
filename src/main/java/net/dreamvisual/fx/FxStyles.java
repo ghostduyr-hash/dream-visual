@@ -100,7 +100,7 @@ final class FxStyles {
     }
 
     /** The colour of the style at a moment, as two ends; a custom colour (non-zero) replaces the style's own. */
-    private static int[] colours(Style s, int custom) {
+    static int[] colours(Style s, int custom) {
         if (custom != 0) return new int[] {Fx.lerp(custom | 0xFF000000, -1, 0.35F), custom | 0xFF000000};
         if (s.rainbow()) {
             int i = (int) (System.currentTimeMillis() / 120L % RAINBOW.length);

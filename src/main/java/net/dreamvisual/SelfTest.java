@@ -256,6 +256,35 @@ final class SelfTest {
         for (var s : m.settings) if (s.key.equals(key) && s instanceof net.dreamvisual.core.Setting.Num n) n.set(value);
     }
 
+    /** Aura in a range of its looks, from the front in third person (-Ddream.selftest.aura=true). */
+    private static void aura(Minecraft mc) {
+        var c = mc.player.connection;
+        if (tick == 5) {
+            c.sendCommand("gamerule sendCommandFeedback false");
+            c.sendCommand("time set day");
+            c.sendCommand("fill ~-4 ~ ~-4 ~4 ~4 ~4 air");
+            c.sendCommand("fill ~-4 ~-1 ~-4 ~4 ~-1 ~4 grass_block");
+            for (Module m : Modules.ALL)
+                if (m.enabled() && !(m instanceof net.dreamvisual.hud.HudModule)) m.setEnabled(false);
+            mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+            on("premium_aura");
+        }
+        String[] looks = {
+            "Спираль", "Двойная спираль", "Нимб", "Орбиты", "Вихрь", "Пламя", "Снегопад", "Волны", "Радуга"
+        };
+        for (int i = 0; i < looks.length; i++) {
+            if (tick == 30 + i * 30) mode(Modules.PREMIUM_AURA, "mode", looks[i]);
+            if (tick == 55 + i * 30) shot(mc, "a-" + i);
+        }
+        int end = 30 + looks.length * 30;
+        if (tick == end) mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+        if (tick == end + 20) shot(mc, "a-first-person");
+        if (tick == end + 25) {
+            LOG.info("selftest: aura done");
+            mc.stop();
+        }
+    }
+
     /** CS Knives: hand size, knife size and the hands' FOV (-Ddream.selftest.knife=true), one screenshot each. */
     private static void knife(Minecraft mc) {
         var c = mc.player.connection;
@@ -612,6 +641,11 @@ final class SelfTest {
                     tick = 0;
                     return;
                 }
+                if (Boolean.getBoolean("dream.selftest.aura") && mc.player != null && mc.screen == null) {
+                    phase = 43;
+                    tick = 0;
+                    return;
+                }
                 if (Boolean.getBoolean("dream.selftest.knife") && mc.player != null && mc.screen == null) {
                     phase = 42;
                     tick = 0;
@@ -704,6 +738,7 @@ final class SelfTest {
             case 40 -> features(mc);
             case 41 -> espAndHands(mc);
             case 42 -> knife(mc);
+            case 43 -> aura(mc);
             default -> {}
         }
     }
