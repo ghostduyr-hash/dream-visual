@@ -105,10 +105,10 @@ public final class MeleeSkins extends Module {
         this.fov = this.add(new Setting.Num("hand_fov", "FOV рук", 70.0, 40.0, 110.0, 1.0, "°"))
                 .showIf(this.firstPerson::on);
         this.gloves = this.add(new Setting.Mode("gloves", "Перчатки", Gloves.NONE, Gloves.KINDS))
-                .showIf(this.firstPerson::on);
+                .showIf(() -> false); // chosen in the wardrobe now (Гардероб → Перчатки)
         this.gloveColour = this.add(new Setting.Mode(
                         "glove_colour", "Раскраска перчаток", Gloves.COLOURWAYS[0].name(), Gloves.colourwayNames()))
-                .showIf(() -> this.firstPerson.on() && !this.gloves.is(Gloves.NONE));
+                .showIf(() -> false);
     }
 
     /**

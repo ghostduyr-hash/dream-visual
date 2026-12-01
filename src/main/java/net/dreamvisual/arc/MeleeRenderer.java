@@ -276,7 +276,9 @@ public final class MeleeRenderer {
                 this.submitFlash(bones, model, pose, collector, animator.flash(), animator.flashSpin());
                 if (primary) {
                     boolean slim = player.getSkin().model() == net.minecraft.world.entity.player.PlayerModelType.SLIM;
-                    this.glove = Gloves.texture(skins.gloves.index(), skins.gloveColour.index(), slim);
+                    // the gloves are picked once, in the wardrobe, for knives and the AWP alike
+                    this.glove =
+                            Gloves.texture(Modules.KNIVES.gloves.index(), Modules.KNIVES.gloveColour.index(), slim);
                     this.submitArm(
                             bones, model, model.getRightHandBone(), true, mirrored, player, pose, collector, light);
                     if (!skins.leavesOtherHand(player, hand)) {

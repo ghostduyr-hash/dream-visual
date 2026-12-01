@@ -269,6 +269,19 @@ final class SelfTest {
             on("arc_melee");
             num(Modules.KNIVES, "hand_fov", 60.0); // a little closer, so the gloves fill more of the picture
         }
+        if (tick == 8) {
+            for (int k = 1; k <= 5; k++)
+                try {
+                    net.dreamvisual.arc.Gloves.dump(
+                            k, k == 3 ? 3 : 0, mc.gameDirectory.toPath().resolve("screenshots/glove-" + k + ".png"));
+                } catch (Exception e) {
+                    LOG.warn("selftest: glove dump {}", e.toString());
+                }
+        }
+        // the wardrobe tab with the gloves
+        if (tick == 25) mc.setScreen(new net.dreamvisual.gui.dream.DreamPanel(null).at(3, 6));
+        if (tick == 45) shot(mc, "g-wardrobe");
+        if (tick == 50) mc.setScreen(null);
         String[][] steps = {
             {"Спортивные", "Классика"},
             {"Водительские", "Кофе"},

@@ -57,7 +57,10 @@ public final class DreamPanel extends DreamScreen {
     private static int ward = 0;
     private static final String[] TAB_LABELS = {null, null, null, "Гардероб", "Темы"};
     private static final String[] TAB_ICONS = {null, null, null, "shirt", "palette"};
-    private static final String[] WARD = {"Плащи", "Ножи", "Оружие", "Головные уборы", "Рюкзаки", "Крылья"};
+    private static final String[] WARD = {"Плащи", "Ножи", "Оружие", "Головные уборы", "Рюкзаки", "Крылья", "Перчатки"};
+    /** Which kind of glove the gloves tab shows (1..5, the index in Gloves.KINDS). */
+    private static int gloveKind = 1;
+
     private static Category filter;
 
     private String search = "";
@@ -1082,6 +1085,10 @@ public final class DreamPanel extends DreamScreen {
                     + DreamUi.u(8);
         }
         top += DreamUi.u(52);
+        if (ward == 6) {
+            this.gloves(g, x, top, w, bottom, dt);
+            return;
+        }
         int gap = DreamUi.u(14);
         net.dreamvisual.arc.MeleeSlot slot =
                 ward == 1 ? net.dreamvisual.arc.MeleeSlot.KNIFE : ward == 2 ? net.dreamvisual.arc.MeleeSlot.BOW : null;
@@ -1218,6 +1225,75 @@ public final class DreamPanel extends DreamScreen {
                         Config.dirty();
                     });
                 }
+            }
+        }
+        g.disableScissor();
+    }
+
+    /**
+     * The gloves tab: the kinds as chips, then a card for each colourway with the glove drawn in it. A click puts the
+     * glove on (and the CS knives with it, since gloves are worn on their first-person arms); a click on the worn one
+     * takes it off.
+     */
+    private void gloves(GuiGraphics g, int x, int top, int w, int bottom, float dt) {
+        net.dreamvisual.arc.MeleeSkins knives = Modules.KNIVES;
+        String[] kinds = net.dreamvisual.arc.Gloves.kinds();
+        int cx = x;
+        for (int k = 1; k < kinds.length; k++) {
+            int fk = k;
+            int need = Px.textWidth(tr(kinds[k]), Px.Weight.SEMIBOLD, DreamUi.u(14)) + DreamUi.u(32);
+            if (cx + need > x + w) {
+                cx = x;
+                top += DreamUi.u(44);
+            }
+            cx += this.chipRow(g, cx, top, "gkind:" + k, tr(kinds[k]), gloveKind == k, () -> {
+                        gloveKind = fk;
+                        this.scroll = this.scrollTo = 0;
+                    })
+                    + DreamUi.u(8);
+        }
+        top += DreamUi.u(52);
+        int gap = DreamUi.u(14);
+        int minW = DreamUi.u(200);
+        int cols = Math.max(1, (w + gap) / (minW + gap));
+        int cw = (w - (cols - 1) * gap) / cols;
+        int ch = cw + DreamUi.u(30);
+        int count = net.dreamvisual.arc.Gloves.colourwayCount();
+        int rows = (count + cols - 1) / cols;
+        float max = Math.max(0, rows * (ch + gap) - gap - (bottom - top));
+        this.scrollTo = Mth.clamp(this.scrollTo, 0, max);
+        this.scroll = DreamUi.approach(this.scroll, this.scrollTo, dt * 14.0F);
+        g.enableScissor(x - DreamUi.u(30), top - DreamUi.u(6), x + w + DreamUi.u(30), bottom);
+        for (int i = 0; i < count; i++) {
+            int gx = x + (i % cols) * (cw + gap);
+            int gy = top + (i / cols) * (ch + gap) - Math.round(this.scroll);
+            if (gy + ch < top - DreamUi.u(6) || gy > bottom) continue;
+            int hy = Math.max(gy, top), hh = Math.min(gy + ch, bottom) - hy;
+            g.nextStratum();
+            int fi = i;
+            boolean worn = knives.enabled() && knives.gloves.index() == gloveKind && knives.gloveColour.index() == i;
+            String key = "glove:" + gloveKind + ":" + i;
+            float hv = this.garment(g, key, gx, gy, cw, ch, worn, tr(net.dreamvisual.arc.Gloves.colourwayName(i)));
+            int art = ch - DreamUi.u(60);
+            net.dreamvisual.arc.Gloves.icon(
+                    g,
+                    gloveKind,
+                    i,
+                    gx + cw / 2,
+                    gy + DreamUi.u(12) + art / 2,
+                    Math.min(cw, art) * 0.42F * (1.0F + 0.04F * hv));
+            if (hh > 0) {
+                this.hit(key, gx, hy, cw, hh, () -> {
+                    if (worn) {
+                        knives.gloves.set(net.dreamvisual.arc.Gloves.NONE);
+                    } else {
+                        knives.gloves.set(kinds[gloveKind]);
+                        knives.gloveColour.set(net.dreamvisual.arc.Gloves.colourwayName(fi));
+                        if (!knives.enabled()) knives.setEnabled(true);
+                    }
+                    UiSound.play(worn ? "drain" : "charge");
+                    Config.dirty();
+                });
             }
         }
         g.disableScissor();
