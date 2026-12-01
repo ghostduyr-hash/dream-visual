@@ -187,7 +187,10 @@ public final class DreamVisual implements ClientModInitializer {
 
             while (menuKey.consumeClick()) {
                 if (mc.screen == null) {
-                    mc.setScreen(new net.dreamvisual.gui.dream.DreamPanel(null));
+                    mc.setScreen(
+                            Modules.PREFS.style.index() == 0
+                                    ? new net.dreamvisual.gui.dream.ClickGui(null)
+                                    : new net.dreamvisual.gui.dream.DreamPanel(null));
                 }
             }
 

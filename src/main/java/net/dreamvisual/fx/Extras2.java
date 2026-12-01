@@ -18,20 +18,14 @@
  */
 package net.dreamvisual.fx;
 
-import com.mojang.blaze3d.platform.NativeImage;
-import java.io.InputStream;
-import java.util.Optional;
 import net.dreamvisual.core.Category;
 import net.dreamvisual.core.Module;
 import net.dreamvisual.core.Setting;
 import net.dreamvisual.core.Theme;
-import net.dreamvisual.render.GpuOnly;
 import net.dreamvisual.render.Px;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.resources.Identifier;
-import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
@@ -173,65 +167,6 @@ public final class Extras2 {
                         lethal ? 0xFFFFFFFF : 0xFFFFB84D);
             } finally {
                 Px.end(g);
-            }
-        }
-    }
-
-    /** The colour of the enchantment glint on items and armour. */
-    public static final class GlintColour extends Module {
-        final Setting.Colour colour = this.add(new Setting.Colour("color", "Цвет блеска", true));
-        private static final Identifier ITEM =
-                Identifier.withDefaultNamespace("textures/misc/enchanted_glint_item.png");
-        private static final Identifier ARMOR =
-                Identifier.withDefaultNamespace("textures/misc/enchanted_glint_armor.png");
-        private int applied;
-
-        public GlintColour() {
-            super(
-                    "glint_colour",
-                    "Цвет зачарования",
-                    "Свой цвет блеска зачарованных предметов и брони",
-                    Category.HANDS,
-                    false);
-        }
-
-        public void tick() {
-            int c = (this.colour.followsTheme() ? Theme.accent() : this.colour.argb()) | 0xFF000000;
-            if (c == this.applied) return;
-            this.applied = c;
-            tint(ITEM, c);
-            tint(ARMOR, c);
-        }
-
-        protected void onDisable() {
-            if (this.applied != 0) {
-                Minecraft.getInstance().getTextureManager().release(ITEM);
-                Minecraft.getInstance().getTextureManager().release(ARMOR);
-            }
-            this.applied = 0;
-        }
-
-        /** Repaints the game's glint texture in our colour, keeping its brightness pattern. */
-        private static void tint(Identifier id, int c) {
-            Optional<Resource> res =
-                    Minecraft.getInstance().getResourceManager().getResource(id);
-            if (res.isEmpty()) return;
-            try (InputStream in = res.get().open()) {
-                NativeImage img = NativeImage.read(in);
-                float r = (c >> 16 & 255) / 255.0F, gr = (c >> 8 & 255) / 255.0F, b = (c & 255) / 255.0F;
-                for (int y = 0; y < img.getHeight(); y++)
-                    for (int x = 0; x < img.getWidth(); x++) {
-                        int p = img.getPixel(x, y);
-                        float l = Math.max(p >> 16 & 255, Math.max(p >> 8 & 255, p & 255)) / 255.0F * 1.25F;
-                        int nr = Math.min(255, Math.round(255 * r * l)),
-                                ng = Math.min(255, Math.round(255 * gr * l)),
-                                nb = Math.min(255, Math.round(255 * b * l));
-                        img.setPixel(x, y, p & 0xFF000000 | nr << 16 | ng << 8 | nb);
-                    }
-                var t = GpuOnly.of(() -> "dream glint", img);
-                Minecraft.getInstance().getTextureManager().register(id, t);
-            } catch (Exception e) {
-                System.err.println("[DreamVisual] glint colour: " + e);
             }
         }
     }

@@ -190,6 +190,9 @@ public final class Crosshair extends Module {
 
     static final String[] COOLDOWNS = {"Полоса", "Кольцо", "Разлёт", "Нет"};
     static final String[] SCALES = {"Авто", "1x", "2x", "3x", "4x"};
+    static final String[] ANIMS = {
+        "Нет", "Пульс", "Дыхание", "Вращение", "Отдача при ударе", "Инерция взгляда", "Сердцебиение"
+    };
 
     // ------------------------------------------------------------------ the settings
 
@@ -228,6 +231,14 @@ public final class Crosshair extends Module {
             .showIf(() -> this.advanced.on() && this.targetTint.on());
     public final Setting.Bool thirdPerson = this.add(new Setting.Bool("third_person", "От третьего лица", false))
             .showIf(this.advanced::on);
+    public final Setting.Mode anim = this.add(new Setting.Mode("anim", "Анимация", "Нет", ANIMS));
+    public final Setting.Num animSpeed = this.add(
+                    new Setting.Num("anim_speed", "Скорость анимации", 1, 0.2, 3, 0.1, "x"))
+            .showIf(() -> this.anim.index() > 0);
+    public final Setting.Bool motion = this.add(new Setting.Bool("motion", "Разлёт при движении", false));
+    public final Setting.Num motionAmount = this.add(new Setting.Num("motion_amount", "Сила разлёта", 5, 1, 14, 1, ""))
+            .showIf(this.motion::on);
+    public final Setting.Bool healthColour = this.add(new Setting.Bool("health_color", "Цвет по здоровью цели", false));
 
     public Crosshair() {
         super("crosshair", "Прицел", "Формы, пресеты, перезарядка и коды для друзей", Category.COMBAT, false);
@@ -375,6 +386,13 @@ public final class Crosshair extends Module {
     private float fade;
     private float tint;
     private long lastHud;
+    private float moveSpread;
+    private float kick;
+    private float lastCharge = 1.0F;
+    private float swayX, swayY, lastYaw, lastPitch;
+    private boolean swayPrimed;
+    private float healthK;
+    private int healthRgb = 0xFF3BFF6A;
 
     // ------------------------------------------------------------------ drawing (window pixels, after Px.begin)
 
@@ -720,23 +738,95 @@ public final class Crosshair extends Module {
         float k = 1.0F - (float) Math.exp(-dt * 18.0F);
         this.fade += ((charge < 1.0F ? 1.0F : 0.0F) - this.fade) * k;
         this.spread += ((mode == 2 ? 8.0F * (1.0F - charge) : 0.0F) - this.spread) * k;
-        boolean onTarget = this.targetTint.on()
-                && charge >= 1.0F
-                && mc.crosshairPickEntity instanceof LivingEntity le
-                && le.isAlive();
-        this.tint += ((onTarget ? 1.0F : 0.0F) - this.tint) * k;
+        // movement: walking and sprinting open it up, a jump or a fall opens it more
+        float moveTarget = 0.0F;
+        if (this.motion.on()) {
+            double vx = mc.player.getX() - mc.player.xo, vz = mc.player.getZ() - mc.player.zo;
+            float hs = (float) Math.sqrt(vx * vx + vz * vz);
+            moveTarget = Math.min(1.0F, hs / 0.28F) * this.motionAmount.f();
+            if (!mc.player.onGround() && !mc.player.getAbilities().flying) moveTarget += this.motionAmount.f() * 0.6F;
+            if (mc.player.isShiftKeyDown()) moveTarget *= 0.5F;
+        }
+        this.moveSpread += (moveTarget - this.moveSpread) * (1.0F - (float) Math.exp(-dt * 12.0F));
+        // the animation
+        int anim = this.anim.index();
+        float t = (System.nanoTime() / 1.0E9F) * this.animSpeed.f();
+        float animSpread = 0.0F, alphaK = 1.0F, angle = 0.0F;
+        if (this.lastCharge >= 0.9F && charge < 0.3F) this.kick = 1.0F;
+        this.lastCharge = charge;
+        this.kick = Math.max(0.0F, this.kick - dt * 3.5F);
+        switch (anim) {
+            case 1 -> animSpread = 1.6F * (0.5F + 0.5F * (float) Math.sin(t * Math.PI * 2.0));
+            case 2 -> alphaK = 0.45F + 0.55F * (0.5F + 0.5F * (float) Math.sin(t * Math.PI * 0.8));
+            case 3 -> angle = (t * 90.0F) % 360.0F;
+            case 4 -> animSpread = 7.0F * this.kick * this.kick;
+            case 6 -> {
+                float beat = (t * 1.2F) % 1.0F;
+                float pulse = (float) (Math.exp(-Math.pow((beat - 0.08F) / 0.05F, 2))
+                        + 0.6 * Math.exp(-Math.pow((beat - 0.3F) / 0.05F, 2)));
+                animSpread = 2.4F * pulse;
+            }
+            default -> {}
+        }
+        // "Инерция взгляда": the crosshair trails behind a quick turn and springs back
+        float yaw = mc.player.getYRot(), pitch = mc.player.getXRot();
+        if (!this.swayPrimed) {
+            this.lastYaw = yaw;
+            this.lastPitch = pitch;
+            this.swayPrimed = true;
+        }
+        float dyaw = net.minecraft.util.Mth.wrapDegrees(yaw - this.lastYaw), dpitch = pitch - this.lastPitch;
+        this.lastYaw = yaw;
+        this.lastPitch = pitch;
+        if (anim == 5) {
+            float lim = 9.0F * this.pixelUnit(h);
+            this.swayX = Math.max(-lim, Math.min(lim, this.swayX - dyaw * 0.9F * this.pixelUnit(h)));
+            this.swayY = Math.max(-lim, Math.min(lim, this.swayY - dpitch * 0.9F * this.pixelUnit(h)));
+            float back = 1.0F - (float) Math.exp(-dt * 10.0F);
+            this.swayX -= this.swayX * back;
+            this.swayY -= this.swayY * back;
+        } else {
+            this.swayX = this.swayY = 0.0F;
+        }
+
+        LivingEntity target = mc.crosshairPickEntity instanceof LivingEntity le && le.isAlive() ? le : null;
+        boolean onTarget = this.targetTint.on() && charge >= 1.0F && target != null;
+        this.tint += ((onTarget && !this.healthColour.on() ? 1.0F : 0.0F) - this.tint) * k;
         int colour = Px.mix(f.colour | 0xFF000000, this.targetColour.argb() | 0xFF000000, this.tint);
-        float a = Math.min(1.0F, this.appear);
+        // colour by the target's health: green, then yellow, then red
+        boolean byHealth = this.healthColour.on() && target != null;
+        if (byHealth) {
+            float hp = Math.max(0.0F, Math.min(1.0F, target.getHealth() / Math.max(1.0F, target.getMaxHealth())));
+            this.healthRgb = healthColour(hp);
+        }
+        this.healthK += ((byHealth ? 1.0F : 0.0F) - this.healthK) * k;
+        colour = Px.mix(colour, this.healthRgb, this.healthK);
+        float a = Math.min(1.0F, this.appear) * alphaK;
+        float totalSpread = this.spread + this.moveSpread + animSpread;
         Px.begin(g);
         try {
-            float cx = anchor(w, half);
-            float cy = anchor(h, half);
-            draw(g, f, cx, cy, unit, half, this.spread, colour, a);
+            float cx = anchor(w, half) + Math.round(this.swayX);
+            float cy = anchor(h, half) + Math.round(this.swayY);
+            boolean turned = angle != 0.0F;
+            if (turned) {
+                g.pose().pushMatrix();
+                g.pose().translate(cx, cy);
+                g.pose().rotate((float) Math.toRadians(angle));
+                g.pose().translate(-cx, -cy);
+            }
+            draw(g, f, cx, cy, unit, half, totalSpread, colour, a);
+            if (turned) g.pose().popMatrix();
             if (mode == 0) cooldownBar(g, f, cx, cy, unit, half, charge, colour, a * this.fade);
             else if (mode == 1) cooldownRing(g, f, cx, cy, unit, half, charge, colour, a * this.fade);
         } finally {
             Px.end(g);
         }
+    }
+
+    /** Green at full health, yellow at half, red near death. */
+    static int healthColour(float hp) {
+        int red = 0xFFFF3B3B, yellow = 0xFFFFD23F, green = 0xFF3BFF6A;
+        return hp >= 0.5F ? Px.mix(yellow, green, (hp - 0.5F) * 2.0F) : Px.mix(red, yellow, hp * 2.0F);
     }
 
     /**

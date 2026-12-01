@@ -102,6 +102,7 @@ public final class Config {
         menu.addProperty("x", MenuPrefs.posX);
         menu.addProperty("y", MenuPrefs.posY);
         menu.addProperty("compact", MenuPrefs.compactSidebar);
+        menu.add("click", net.dreamvisual.gui.dream.ClickGui.save());
         JsonArray colours = new JsonArray();
 
         for (int c : Setting.Colour.PRESETS) {
@@ -319,6 +320,10 @@ public final class Config {
 
                     if (menu.has("y")) {
                         MenuPrefs.posY = menu.get("y").getAsDouble();
+                    }
+
+                    if (menu.has("click") && menu.get("click").isJsonObject()) {
+                        net.dreamvisual.gui.dream.ClickGui.load(menu.getAsJsonObject("click"));
                     }
 
                     if (menu.has("compact")) {

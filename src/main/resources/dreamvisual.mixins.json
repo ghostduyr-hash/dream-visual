@@ -6,6 +6,8 @@
     "AspectRatioMixin",
     "MotionBlurMixin",
     "CameraMixin",
+    "GlintMixin",
+    "ThirdPersonMixin",
     "HandFovMixin",
     "ContainerScreenAccess",
     "GlyphContrastMixin",

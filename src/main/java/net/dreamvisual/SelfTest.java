@@ -306,6 +306,83 @@ final class SelfTest {
         }
     }
 
+    /**
+     * The crosshair by target health, Enchant Glint patterns, the third-person camera and the click menu
+     * (-Ddream.selftest.visual=true), one screenshot each.
+     */
+    private static void visual(Minecraft mc) {
+        var c = mc.player.connection;
+        if (tick == 5) {
+            c.sendCommand("gamerule sendCommandFeedback false");
+            c.sendCommand("time set day");
+            c.sendCommand("difficulty easy");
+            c.sendCommand("effect give @s resistance 1000 255 true");
+            c.sendCommand("fill ~-5 ~ ~-5 ~5 ~4 ~5 air");
+            c.sendCommand("fill ~-5 ~-1 ~-5 ~5 ~-1 ~5 grass_block");
+            c.sendCommand("tp @s ~ ~ ~ 0 8");
+            c.sendCommand("kill @e[type=husk]");
+            c.sendCommand("summon husk ~ ~ ~3 {NoAI:1b,Health:4f,Rotation:[180f,0f]}");
+            c.sendCommand("item replace entity @s weapon.mainhand with diamond_sword[enchantments={sharpness:5}]");
+            for (Module m : Modules.ALL)
+                if (m.enabled() && !(m instanceof net.dreamvisual.hud.HudModule)) m.setEnabled(false);
+            mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+            on("crosshair");
+            bool(Modules.CROSSHAIR, "health_color", true);
+            num(Modules.CROSSHAIR, "size", 9);
+            mode(Modules.CROSSHAIR, "anim", "Нет");
+        }
+        if (tick == 8) {
+            for (int k = 1; k < net.dreamvisual.fx.Glint.PATTERNS.length; k++)
+                try {
+                    net.dreamvisual.fx.Glint.dump(
+                            k, mc.gameDirectory.toPath().resolve("screenshots/glint-" + k + ".png"));
+                } catch (Exception e) {
+                    LOG.warn("selftest: glint dump {}", e.toString());
+                }
+        }
+        if (tick == 60 || tick == 70) shot(mc, "v-xhair-low-" + tick);
+        if (tick == 100) c.sendCommand("data merge entity @e[type=husk,limit=1] {Health:20f}");
+        if (tick == 150 || tick == 160) shot(mc, "v-xhair-full-" + tick);
+        // the glint: a few patterns and colourings on the sword in hand
+        String[][] glints = {
+            {"Полосы", "Один цвет"}, {"Звёзды", "Два цвета"}, {"Соты", "Радуга"}, {"Галактика", "Переливание"}
+        };
+        for (int i = 0; i < glints.length; i++) {
+            if (tick == 200 + i * 60) {
+                on("glint_colour");
+                mode(Modules.GLINT, "pattern", glints[i][0]);
+                mode(Modules.GLINT, "coloring", glints[i][1]);
+                num(Modules.GLINT, "brightness", 1.8);
+            }
+            if (tick == 240 + i * 60) shot(mc, "v-glint-" + i);
+        }
+        // the camera: right shoulder, then left with the smooth follow
+        int cam = 200 + glints.length * 60;
+        if (tick == cam) {
+            c.sendCommand("tp @s ~ ~ ~ 30 10");
+            on("third_person");
+            num(Modules.THIRD_PERSON, "distance", 3.0);
+            mode(Modules.THIRD_PERSON, "shoulder", "Справа");
+            mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+        }
+        if (tick == cam + 50) shot(mc, "v-cam-right");
+        if (tick == cam + 70) mode(Modules.THIRD_PERSON, "shoulder", "Слева");
+        if (tick == cam + 120) shot(mc, "v-cam-left");
+        if (tick == cam + 170) {
+            Modules.THIRD_PERSON.setEnabled(false);
+            mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+            mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(null).opening(Modules.CROSSHAIR));
+        }
+        if (tick == cam + 230) shot(mc, "v-click");
+        if (tick == cam + 290) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(null).opening(Modules.GLINT));
+        if (tick == cam + 350) shot(mc, "v-click2");
+        if (tick == cam + 410) {
+            mc.setScreen(null);
+            LOG.info("selftest: visual done");
+            mc.stop();
+        }
+    }
+
     /** Aura in a range of its looks, from the front in third person (-Ddream.selftest.aura=true). */
     private static void aura(Minecraft mc) {
         var c = mc.player.connection;
@@ -696,6 +773,11 @@ final class SelfTest {
                     tick = 0;
                     return;
                 }
+                if (Boolean.getBoolean("dream.selftest.visual") && mc.player != null && mc.screen == null) {
+                    phase = 45;
+                    tick = 0;
+                    return;
+                }
                 if (Boolean.getBoolean("dream.selftest.aura") && mc.player != null && mc.screen == null) {
                     phase = 43;
                     tick = 0;
@@ -795,6 +877,7 @@ final class SelfTest {
             case 42 -> knife(mc);
             case 43 -> aura(mc);
             case 44 -> gloves(mc);
+            case 45 -> visual(mc);
             default -> {}
         }
     }

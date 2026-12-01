@@ -1349,6 +1349,24 @@ public final class DreamPanel extends DreamScreen {
             Modules.PREFS.animations.set(net.dreamvisual.core.Theme.animations);
             Config.dirty();
         });
+        // which menu the menu key opens: the minimal click menu or this one
+        int animLabel = Px.textWidth(tr("Анимации"), Px.Weight.SEMIBOLD, DreamUi.u(16));
+        int mx2 = x + w - swW - DreamUi.u(14) - animLabel - DreamUi.u(36) - swW;
+        float mhv = this.hover("theme:minimal");
+        boolean minimal = Modules.PREFS.style.index() == 0;
+        Px.textRight(
+                g,
+                tr("Минимальное меню"),
+                mx2 - DreamUi.u(14),
+                top + DreamUi.u(8),
+                Px.Weight.SEMIBOLD,
+                DreamUi.u(16),
+                DreamUi.TEXT);
+        this.switchControl(g, mx2, top + DreamUi.u(4), swW, swH, minimal ? 1.0F : 0.0F, mhv);
+        this.hit("theme:minimal", mx2 - DreamUi.u(200), top, swW + DreamUi.u(200), DreamUi.u(34), () -> {
+            Modules.PREFS.style.set(minimal ? "Dream" : "Минимал");
+            Config.dirty();
+        });
         top += DreamUi.u(58);
 
         net.dreamvisual.core.Theme.Palette[] all = net.dreamvisual.core.Theme.PALETTES;

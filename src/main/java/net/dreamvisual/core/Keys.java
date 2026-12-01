@@ -94,6 +94,7 @@ public final class Keys {
         Minecraft mc = Minecraft.getInstance();
         if (code >= 0 && mc.screen == null && mc.player != null) {
             Modules.FRIEND_CHAT.pressed(code);
+            Modules.THIRD_PERSON.pressed(code);
             // the wheel: pings and the player menu when a friend plays here or an Dream Visual player is aimed at;
             // otherwise the old friend list
             if (code == MOUSE + 2 && !Pings.press()) Modules.FRIENDS.middleClicked();
