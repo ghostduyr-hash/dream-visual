@@ -630,9 +630,33 @@ final class SelfTest {
         if (tick == 400) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(null).showing(4));
         if (tick == 480) shot(mc, "menu-studio");
         if (tick == 520) shot(mc, "menu-studio2");
+        if (tick == 525) { // two configs that differ in one switch
+            Modules.CROSSHAIR.setEnabled(true);
+            net.dreamvisual.core.Config.savePreset("selftest-a", "");
+            Modules.CROSSHAIR.setEnabled(false);
+            net.dreamvisual.core.Config.savePreset("selftest-b", "");
+        }
         if (tick == 530) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(null).showing(6));
+        if (tick == 600 && mc.screen instanceof net.dreamvisual.gui.dream.ClickGui gui) {
+            boolean clicked = gui.devPageClick("cfg:selftest-a:load", 0.5);
+            LOG.info(
+                    "selftest: config Apply clicked={} crosshair on={} (want true)",
+                    clicked,
+                    Modules.CROSSHAIR.enabled());
+        }
         if (tick == 620) shot(mc, "menu-configs");
+        if (tick == 640 && mc.screen instanceof net.dreamvisual.gui.dream.ClickGui gui) {
+            boolean clicked = gui.devPageClick("cfg:selftest-b", 0.15);
+            LOG.info(
+                    "selftest: config card clicked={} crosshair on={} (want false)",
+                    clicked,
+                    Modules.CROSSHAIR.enabled());
+        }
         if (tick == 660) shot(mc, "menu-configs2");
+        if (tick == 670) {
+            net.dreamvisual.core.Config.deletePreset("selftest-a");
+            net.dreamvisual.core.Config.deletePreset("selftest-b");
+        }
         if (tick == 680) {
             mc.setScreen(null);
             LOG.info("selftest: menu done");

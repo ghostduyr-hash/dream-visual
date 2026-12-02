@@ -1021,6 +1021,20 @@ public final class ClickGui extends DreamScreen {
 
     private int pendingPage;
 
+    /**
+     * Development only (the self-test): a real left click, through this window, on the open page's area with this key,
+     * {@code fx} of the way across. False when the page has no such area.
+     */
+    public boolean devPageClick(String key, double fx) {
+        if (this.page == null) return false;
+        double[] p = this.page.devPoint(key, fx);
+        if (p == null) return false;
+        double k = Px.px(1.0);
+        this.mouseClicked(
+                new MouseButtonEvent(p[0] / k, p[1] / k, new net.minecraft.client.input.MouseButtonInfo(0, 0)), false);
+        return true;
+    }
+
     @Override
     protected void init() {
         super.init();

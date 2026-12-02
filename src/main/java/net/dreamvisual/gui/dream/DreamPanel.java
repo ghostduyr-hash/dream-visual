@@ -862,6 +862,10 @@ public final class DreamPanel extends DreamScreen {
                 boolean on = p.name().equals(active);
                 String key = "cfg:" + p.name();
                 DreamUi.card(g, x, y, w, rh, DreamUi.u(20), this.hover(key), on);
+                // the whole card applies the config; registered before its buttons, which lie on top of it and win
+                this.hit(key, x, Math.max(y, ly), w, Math.min(rh, bottom - Math.max(y, ly)), () -> {
+                    if (!on) this.applyConfig(p.name());
+                });
                 int pad = DreamUi.u(22);
                 Px.text(
                         g,
@@ -926,18 +930,19 @@ public final class DreamPanel extends DreamScreen {
                     DreamUi.secondary(g, ax, ay, pw, abh, tr("Активен"), "a.check", 1.0F, true, false);
                 } else {
                     DreamUi.primary(g, ax, ay, pw, abh, tr("Применить"), null, this.hover(key + ":load"), true);
-                    this.hit(key + ":load", ax, Math.max(ay, ly), pw, abh, () -> {
-                        boolean ok = Config.loadPreset(p.name());
-                        UiSound.play(ok ? "select" : "drain");
-                        net.dreamvisual.hud.Toasts.setting(
-                                Lang.tr(ok ? "Конфиг применён" : "Не удалось загрузить конфиг") + ": " + p.name(), ok);
-                    });
+                    this.hit(key + ":load", ax, Math.max(ay, ly), pw, abh, () -> this.applyConfig(p.name()));
                 }
-                this.hit(key, x, Math.max(y, ly), w, rh, () -> {});
             }
             y += rh + gap;
         }
         g.disableScissor();
+    }
+
+    private void applyConfig(String name) {
+        boolean ok = Config.loadPreset(name);
+        UiSound.play(ok ? "select" : "drain");
+        net.dreamvisual.hud.Toasts.setting(
+                Lang.tr(ok ? "Конфиг применён" : "Не удалось загрузить конфиг") + ": " + name, ok);
     }
 
     private void saveConfig() {

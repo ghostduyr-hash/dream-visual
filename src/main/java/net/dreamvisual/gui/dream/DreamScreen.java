@@ -160,6 +160,15 @@ public abstract class DreamScreen extends Screen {
         return false;
     }
 
+    /** Development only: a point inside the clickable area with this key, {@code fx} of the way across, in pixels. */
+    double[] devPoint(String key, double fx) {
+        for (int i = this.hits.size() - 1; i >= 0; i--) {
+            Hit h = this.hits.get(i);
+            if (h.key().equals(key)) return new double[] {h.x() + h.w() * fx, h.y() + h.h() / 2.0};
+        }
+        return null;
+    }
+
     private record Hit(String key, int x, int y, int w, int h, Runnable run) {
         boolean contains(int px, int py) {
             return px >= x && py >= y && px < x + w && py < y + h;
