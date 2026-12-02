@@ -63,6 +63,65 @@ final class SelfTest {
         LOG.info("selftest: screenshot {}", name);
     }
 
+    private static void configRoundTrip() {
+        var cfg = net.dreamvisual.core.Config.class;
+        // some values off their defaults, so a lost one shows
+        for (Module m : Modules.ALL) {
+            for (var s : m.settings) {
+                if (s instanceof net.dreamvisual.core.Setting.Num n) n.set(n.min + (n.max - n.min) * 0.37);
+                else if (s instanceof net.dreamvisual.core.Setting.Bool b) b.set(!b.get());
+            }
+        }
+        com.google.gson.JsonObject before = net.dreamvisual.core.Config.snapshot();
+        String name = net.dreamvisual.core.Config.savePreset("selftest-config", "");
+        LOG.info("selftest: config saved as {}", name);
+        net.dreamvisual.core.Config.resetAll();
+        boolean ok = net.dreamvisual.core.Config.loadPreset(name);
+        com.google.gson.JsonObject after = net.dreamvisual.core.Config.snapshot();
+        int bad = 0;
+        var mb = before.getAsJsonObject("modules");
+        var ma = after.getAsJsonObject("modules");
+        for (String id : mb.keySet()) {
+            var sb = mb.getAsJsonObject(id).getAsJsonObject("settings");
+            var sa = ma.getAsJsonObject(id).getAsJsonObject("settings");
+            for (String k : sb.keySet()) {
+                if (!sb.get(k).equals(sa.get(k))) {
+                    if (bad++ < 40) LOG.info("selftest: config lost {}.{}: {} -> {}", id, k, sb.get(k), sa.get(k));
+                }
+            }
+            if (!mb.getAsJsonObject(id)
+                    .get("enabled")
+                    .equals(ma.getAsJsonObject(id).get("enabled"))) LOG.info("selftest: config lost {}.enabled", id);
+        }
+        if (!before.get("theme").equals(after.get("theme")))
+            LOG.info("selftest: config theme differs: {} -> {}", before.get("theme"), after.get("theme"));
+        LOG.info("selftest: config loaded={} lost={} ({})", ok, bad, cfg.getSimpleName());
+        net.dreamvisual.core.Config.deletePreset(name);
+
+        // a config from elsewhere: a byte order mark, one entry broken, own theme colours
+        try {
+            com.google.gson.JsonObject odd = net.dreamvisual.core.Config.snapshot();
+            odd.getAsJsonObject("theme").addProperty("accentA", "ff112233");
+            com.google.gson.JsonObject first = new com.google.gson.JsonObject();
+            first.addProperty("enabled", "not a switch");
+            first.addProperty("settings", 5);
+            odd.getAsJsonObject("modules").add(Modules.ALL.get(0).id, first);
+            odd.getAsJsonObject("modules").getAsJsonObject(Modules.CROSSHAIR.id).addProperty("enabled", true);
+            java.nio.file.Path p = net.dreamvisual.core.Config.presetsFolder().resolve("selftest-odd.json");
+            java.nio.file.Files.write(p, ("﻿" + odd).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Modules.CROSSHAIR.setEnabled(false);
+            boolean oddOk = net.dreamvisual.core.Config.loadPreset("selftest-odd");
+            LOG.info(
+                    "selftest: config odd file loaded={} crosshair on={} accentA={}",
+                    oddOk,
+                    Modules.CROSSHAIR.enabled(),
+                    Integer.toHexString(net.dreamvisual.core.Theme.customA));
+            net.dreamvisual.core.Config.deletePreset("selftest-odd");
+        } catch (java.io.IOException e) {
+            LOG.info("selftest: config odd file: {}", e.toString());
+        }
+    }
+
     private static net.minecraft.client.gui.screens.Screen title;
     private static int menuTick;
 
@@ -70,6 +129,12 @@ final class SelfTest {
     private static void menuSteps(Minecraft mc) {
         menuTick++;
         // -Ddream.selftest.startup=true: how long the game takes to reach the main menu, then quit
+        // -Ddream.selftest.config=true: a config saved, everything reset, the config loaded: what came back wrong
+        if (Boolean.getBoolean("dream.selftest.config")) {
+            configRoundTrip();
+            mc.stop();
+            return;
+        }
         if (Boolean.getBoolean("dream.selftest.startup")) {
             long up = java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime();
             LOG.info("selftest: startup to the main menu in {} ms", up);
@@ -386,6 +451,28 @@ final class SelfTest {
         if (tick == cam + 410) {
             mc.setScreen(null);
             LOG.info("selftest: visual done");
+            mc.stop();
+        }
+    }
+
+    /** The window menu (-Ddream.selftest.menu=true): a category, a function's settings, then Wardrobe and Studio. */
+    private static void menu(Minecraft mc) {
+        if (tick == 20) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(null));
+        if (tick == 100) shot(mc, "menu-window");
+        if (tick == 120) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(null).opening(Modules.CROSSHAIR));
+        if (tick == 200) shot(mc, "menu-window-open");
+        if (tick == 220) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(null).showing(3));
+        if (tick == 340) shot(mc, "menu-wardrobe");
+        if (tick == 380) shot(mc, "menu-wardrobe2");
+        if (tick == 400) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(null).showing(4));
+        if (tick == 480) shot(mc, "menu-studio");
+        if (tick == 520) shot(mc, "menu-studio2");
+        if (tick == 530) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(null).showing(6));
+        if (tick == 620) shot(mc, "menu-configs");
+        if (tick == 660) shot(mc, "menu-configs2");
+        if (tick == 680) {
+            mc.setScreen(null);
+            LOG.info("selftest: menu done");
             mc.stop();
         }
     }
@@ -838,6 +925,11 @@ final class SelfTest {
                     tick = 0;
                     return;
                 }
+                if (Boolean.getBoolean("dream.selftest.menu") && mc.player != null && mc.screen == null) {
+                    phase = 47;
+                    tick = 0;
+                    return;
+                }
                 if (Boolean.getBoolean("dream.selftest.sky") && mc.player != null && mc.screen == null) {
                     phase = 46;
                     tick = 0;
@@ -949,6 +1041,7 @@ final class SelfTest {
             case 44 -> gloves(mc);
             case 45 -> visual(mc);
             case 46 -> sky(mc);
+            case 47 -> menu(mc);
             default -> {}
         }
     }

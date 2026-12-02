@@ -186,9 +186,9 @@ public final class Config {
                     Theme.customB = (int) Long.parseLong(t.get("accentB").getAsString(), 16);
                 }
 
+            } catch (RuntimeException e) {
                 Theme.customA = 0;
                 Theme.customB = 0;
-            } catch (RuntimeException ignored) {
             }
 
             if (t.has("studio") && t.get("studio").isJsonObject()) {
@@ -272,45 +272,59 @@ public final class Config {
                 Modules.HOLY_ITEMS.migrate(mods);
             }
 
+            // each function on its own: one entry in a shape we do not expect must not stop the rest from loading
             for (Module m : Modules.ALL) {
-                if (mods.has(m.id)) {
-                    JsonObject o = mods.getAsJsonObject(m.id);
-                    if (o.has("settings")) {
-                        JsonObject s = o.getAsJsonObject("settings");
+                if (mods.has(m.id) && mods.get(m.id).isJsonObject()) {
+                    try {
+                        JsonObject o = mods.getAsJsonObject(m.id);
+                        if (o.has("settings") && o.get("settings").isJsonObject()) {
+                            JsonObject s = o.getAsJsonObject("settings");
 
-                        for (Setting<?> st : m.settings) {
-                            if (s.has(st.key)) {
-                                try {
-                                    st.load(s.get(st.key));
-                                } catch (RuntimeException ignored) {
+                            for (Setting<?> st : m.settings) {
+                                if (s.has(st.key)) {
+                                    try {
+                                        st.load(s.get(st.key));
+                                    } catch (RuntimeException ignored) {
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if (o.has("enabled")) {
-                        m.setEnabled(o.get("enabled").getAsBoolean());
-                    }
-
-                    m.bind = o.has("bind") ? o.get("bind").getAsInt() : -1;
-                    m.knob = m.enabled() ? 1.0F : 0.0F;
-                    if (m instanceof HudModule) {
-                        HudModule h = (HudModule) m;
-                        if (o.has("x") && o.has("y")) {
-                            h.fx = o.get("x").getAsDouble();
-                            h.fy = o.get("y").getAsDouble();
+                        if (o.has("enabled")) {
+                            m.setEnabled(o.get("enabled").getAsBoolean());
                         }
+
+                        m.bind = o.has("bind") ? o.get("bind").getAsInt() : -1;
+                        m.knob = m.enabled() ? 1.0F : 0.0F;
+                        if (m instanceof HudModule) {
+                            HudModule h = (HudModule) m;
+                            if (o.has("x") && o.has("y")) {
+                                h.fx = o.get("x").getAsDouble();
+                                h.fy = o.get("y").getAsDouble();
+                            }
+                        }
+                    } catch (RuntimeException e) {
+                        System.err.println("[DreamVisual] config: skipped " + m.id + ": " + e);
                     }
                 }
             }
         }
     }
 
+    /**
+     * Reads a config file as JSON. Files saved by another program can start with a byte order mark or hold bytes that
+     * are not UTF-8 (a config edited in Notepad, or downloaded); both used to make the whole file fail to load.
+     */
+    static JsonObject parse(Path file) throws IOException {
+        String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        if (!text.isEmpty() && text.charAt(0) == 0xFEFF) text = text.substring(1); // the byte order mark
+        return JsonParser.parseString(text).getAsJsonObject();
+    }
+
     public static void load() {
         try {
             if (Files.exists(FILE)) {
-                JsonObject root = JsonParser.parseString(Files.readString(FILE, StandardCharsets.UTF_8))
-                        .getAsJsonObject();
+                JsonObject root = parse(FILE);
                 apply(root);
                 if (root.has("menu")) {
                     JsonObject menu = root.getAsJsonObject("menu");
@@ -481,8 +495,7 @@ public final class Config {
 
     private static JsonObject read(String name) {
         try {
-            return JsonParser.parseString(Files.readString(file(name), StandardCharsets.UTF_8))
-                    .getAsJsonObject();
+            return parse(file(name));
         } catch (RuntimeException | IOException e) {
             return null;
         }
@@ -601,6 +614,8 @@ public final class Config {
 
                 apply(preset);
             } catch (RuntimeException e) {
+                System.err.println("[DreamVisual] preset " + name + ": " + e);
+                e.printStackTrace();
                 return false;
             }
 

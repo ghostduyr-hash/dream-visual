@@ -107,6 +107,10 @@ public final class DreamPanel extends DreamScreen {
     /** Remembers the page, search, open module and scroll, however the menu is closed. */
     @Override
     public void removed() {
+        if (this.inside) {
+            super.removed();
+            return;
+        }
         keptSearch = this.search;
         keptOpen = this.open;
         keptScroll = this.scrollTo;
@@ -195,12 +199,23 @@ public final class DreamPanel extends DreamScreen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        if (this.minecraft.level != null) this.renderBlurredBackground(g);
+        if (this.minecraft.level != null && !this.inside) this.renderBlurredBackground(g);
         super.render(g, mouseX, mouseY, delta);
     }
 
     @Override
     protected void draw(GuiGraphics g, float dt) {
+        if (this.inside) {
+            this.sliders.clear();
+            this.cards.clear();
+            float k = Px.fade;
+            Px.fade = k * DreamUi.ease(this.opened);
+            if (page == 4) this.studio(g, this.fx, this.fy, this.fw, this.fy + this.fh, dt);
+            else if (page == 6) this.configs(g, this.fx, this.fy, this.fw, this.fy + this.fh, dt);
+            else this.wardrobe(g, this.fx, this.fy, this.fw, this.fy + this.fh, dt);
+            Px.fade = k;
+            return;
+        }
         int w = Px.width(), h = Px.height();
         if (this.minecraft.level == null) {
             DreamUi.backdrop(g, 0.9F);
@@ -327,6 +342,48 @@ public final class DreamPanel extends DreamScreen {
 
     private static String navIcon(Nav n) {
         return icon(n.icon == null ? SECTIONS[n.page].icon : n.icon);
+    }
+
+    /** The full menu opened straight on one page (3 = Wardrobe, 4 = Effect Studio). */
+    public static DreamPanel at(Screen parent, int to) {
+        if (page == 4 || to == 4) net.dreamvisual.fx.Studio.reset();
+        page = to;
+        return new DreamPanel(parent);
+    }
+
+    // set when the page is shown inside the window menu: only the page is drawn, into this area
+    private int fx, fy, fw, fh;
+    private boolean inside;
+
+    /** Wardrobe (3), Effect Studio (4) or Configs (6) on its own, to be drawn inside another screen with {@link #frame}. */
+    public static DreamPanel inside(Screen owner, int to) {
+        if (page == 4 || to == 4) net.dreamvisual.fx.Studio.reset();
+        page = to;
+        DreamPanel p = new DreamPanel(owner);
+        p.inside = true;
+        p.search = "";
+        p.open = p.shown = null;
+        p.drawer = 0.0F;
+        p.scroll = p.scrollTo = p.dScroll = p.dScrollTo = p.eScroll = p.eScrollTo = 0.0F;
+        return p;
+    }
+
+    /** Where the page goes this frame (window pixels). */
+    public void frame(int x, int y, int w, int h) {
+        this.fx = x;
+        this.fy = y;
+        this.fw = w;
+        this.fh = h;
+    }
+
+    /** True while the page waits for a key or text (a key bind, a text field): keys should go to it. */
+    public boolean wantsKeys() {
+        return this.capture != null || this.editing != null || this.naming;
+    }
+
+    /** Leaves the page: the studio puts its stage away. */
+    public void leave() {
+        if (page == 4) net.dreamvisual.fx.Studio.reset();
     }
 
     private void goTo(int to) {
@@ -518,7 +575,8 @@ public final class DreamPanel extends DreamScreen {
         if (sel == null) return;
         net.dreamvisual.fx.Studio.frame();
         // the stage takes 40%: the settings under it need room for long style lists
-        int ph = Math.round((bottom - top) * 0.4F);
+        // inside the window menu there is less height: a lower stage leaves the settings their room
+        int ph = Math.round((bottom - top) * (this.inside ? 0.3F : 0.4F));
         int r = DreamUi.u(24);
 
         // the stage

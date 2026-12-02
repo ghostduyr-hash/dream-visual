@@ -36,6 +36,7 @@ import net.dreamvisual.core.Module;
 import net.dreamvisual.core.Modules;
 import net.dreamvisual.core.Setting;
 import net.dreamvisual.core.UiSound;
+import net.dreamvisual.render.BrandLogo;
 import net.dreamvisual.render.Px;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -72,6 +73,10 @@ public final class ClickGui extends DreamScreen {
     // this frame's window, title bar and content area
     private int wx, wy, ww, wh, barH, cx0, cy0, cw0, ch0;
     private String view = "";
+    // Wardrobe (3) or Effect Studio (4), shown in the content area instead of the functions; null = functions
+    private DreamPanel page;
+    private int pageId;
+    private int px0, py0, pw0, ph0;
 
     public ClickGui(Screen parent) {
         super("Dream Visual", parent);
@@ -94,6 +99,35 @@ public final class ClickGui extends DreamScreen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         if (this.minecraft.level != null) this.renderBlurredBackground(g);
         super.render(g, mouseX, mouseY, delta);
+        if (this.page != null) {
+            this.page.frame(this.px0, this.py0, this.pw0, this.ph0);
+            this.page.render(g, mouseX, mouseY, delta);
+        }
+    }
+
+    private void openPage(int to) {
+        if (this.page != null && this.pageId == to) return;
+        this.closePage();
+        this.page = DreamPanel.inside(this, to);
+        this.page.init(this.width, this.height);
+        this.pageId = to;
+        this.search = "";
+        UiSound.play("tab");
+    }
+
+    private void closePage() {
+        if (this.page == null) return;
+        this.page.leave();
+        this.page = null;
+        this.pageId = 0;
+    }
+
+    private boolean inPage(int x, int y) {
+        return this.page != null
+                && x >= this.px0
+                && y >= this.py0
+                && x < this.px0 + this.pw0
+                && y < this.py0 + this.ph0;
     }
 
     @Override
@@ -118,15 +152,17 @@ public final class ClickGui extends DreamScreen {
         this.wy += lift;
         Px.fade = in;
         int x = this.wx, y = this.wy, ww = this.ww, wh = this.wh, r = u(14);
-        Px.shadow(g, x, y, ww, wh, u(28), 0x70000000);
+        Px.shadow(g, x, y, ww, wh, u(32), 0x80000000);
         Px.round(g, x, y, ww, wh, r, WINDOW);
 
         // the side bar
-        int sideW = u(178);
-        this.barH = u(48);
+        int sideW = u(190);
+        this.barH = u(60);
         Px.round(g, x, y, sideW, wh, r, SIDE);
         Px.rect(g, x + sideW - r, y, r, wh, SIDE);
         Px.rect(g, x + sideW, y, 1, wh, LINE);
+        // a soft wash of the accent under the title bar
+        Px.vgrad(g, x + sideW + 1, y + this.barH, ww - sideW - 1, u(150), Px.a(DreamUi.accent(), 26), 0x00000000);
         this.titleBar(g, x, y, ww, sideW);
         this.sideBar(g, x, y + this.barH, sideW, wh - this.barH, dt);
 
@@ -138,9 +174,11 @@ public final class ClickGui extends DreamScreen {
         this.content(g, dt);
 
         // the status line at the bottom
-        String hint = this.capture != null
-                ? tr("Нажми клавишу · Esc — убрать")
-                : tr("ЛКМ — включить   ·   ПКМ — настройки   ·   тяни за заголовок");
+        String hint = this.page != null
+                ? ""
+                : this.capture != null
+                        ? tr("Нажми клавишу · Esc — убрать")
+                        : tr("ЛКМ — включить   ·   ПКМ — настройки   ·   тяни за заголовок");
         Px.text(g, hint, this.cx0, y + wh - u(24), Px.Weight.MEDIUM, u(10.5), Px.a(DreamUi.MUTED, 150));
         Px.outline(g, x, y, ww, wh, r, LINE);
         Px.fade = 1.0F;
@@ -148,20 +186,29 @@ public final class ClickGui extends DreamScreen {
 
     private void titleBar(GuiGraphics g, int x, int y, int ww, int sideW) {
         int bh = this.barH;
-        // three quiet dots, as on a desktop window; the first one closes
-        int dy = y + bh / 2;
-        int[] dots = {0xFFFF5F57, 0xFFFEBC2E, 0xFF28C840};
-        for (int i = 0; i < 3; i++) {
-            int dx = x + u(20) + i * u(16);
-            float hv = i == 0 ? this.hover("click:close") : 0.0F;
-            Px.circle(g, dx, dy, u(5), Px.mix(Px.a(dots[i], 150), dots[i], hv));
-        }
-        this.hit("click:close", x + u(12), dy - u(9), u(18), u(18), this::onClose);
-        Px.text(g, "Dream Visual", x + u(74), y + (bh - u(13)) / 2, Px.Weight.SEMIBOLD, u(13), DreamUi.TEXT);
+        // the logo and the name, over the side bar
+        int ls = u(30);
+        BrandLogo.mark(g, x + u(16), y + (bh - ls) / 2, ls, this.opened);
+        Px.text(g, "Dream Visual", x + u(16) + ls + u(10), y + bh / 2 - u(15), Px.Weight.BOLD, u(15), DreamUi.TEXT);
+        Px.text(g, "Click GUI", x + u(16) + ls + u(10), y + bh / 2 + u(3), Px.Weight.MEDIUM, u(10.5), DreamUi.MUTED);
+        Px.rect(g, x + u(14), y + bh - 1, sideW - u(28), 1, LINE);
         // the line under the bar, right of the side bar
         Px.rect(g, x + sideW, y + bh - 1, ww - sideW, 1, LINE);
+        // close, far right
+        int cs = u(32), csx = x + ww - u(14) - cs, csy = y + (bh - cs) / 2;
+        float ch = this.hover("click:close");
+        Px.round(g, csx, csy, cs, cs, u(9), Px.mix(0x10FFFFFF, Px.a(DreamUi.DANGER, 60), ch));
+        Px.icon(
+                g,
+                "a.x",
+                csx + (cs - u(14)) / 2,
+                csy + (cs - u(14)) / 2,
+                u(14),
+                Px.mix(DreamUi.MUTED, DreamUi.TEXT, ch));
+        this.hit("click:close", csx, csy, cs, cs, this::onClose);
+        ww -= cs + u(10);
         // the search
-        int sh = u(30), sw = Math.min(u(300), ww - sideW - u(200));
+        int sh = u(32), sw = Math.min(u(300), ww - sideW - u(200));
         int sx = x + sideW + u(18), sy = y + (bh - sh) / 2;
         boolean focus = !this.search.isEmpty();
         Px.round(g, sx, sy, sw, sh, sh / 2, focus ? 0xFF1A1B24 : 0xFF14151B);
@@ -182,38 +229,45 @@ public final class ClickGui extends DreamScreen {
         }
         // the full Dream menu, right
         String full = tr("Полное меню");
-        int fw = Px.textWidth(full, Px.Weight.MEDIUM, u(12)) + u(26);
-        int fx = x + ww - u(16) - fw, fy = y + (bh - sh) / 2;
+        int fw = Px.textWidth(full, Px.Weight.SEMIBOLD, Math.round(sh * 0.36F)) + u(30);
+        int fx = x + ww - u(4) - fw, fy = y + (bh - sh) / 2;
         float hv = this.hover("click:full");
-        Px.round(g, fx, fy, fw, sh, sh / 2, Px.mix(0xFF14151B, 0xFF1E2029, hv));
-        Px.outline(g, fx, fy, fw, sh, sh / 2, LINE);
-        Px.text(
-                g,
-                full,
-                fx + u(13),
-                fy + (sh - u(12)) / 2,
-                Px.Weight.MEDIUM,
-                u(12),
-                Px.mix(DreamUi.MUTED, DreamUi.TEXT, hv));
+        DreamUi.secondary(g, fx, fy, fw, sh, full, null, hv, true, false);
         this.hit("click:full", fx, fy, fw, sh, () -> this.minecraft.setScreen(new DreamPanel(this.parent)));
     }
 
     private void sideBar(GuiGraphics g, int x, int y, int w, int h, float dt) {
-        int ry = y + u(10), rh = u(34);
+        Px.text(g, tr("Модули").toUpperCase(Locale.ROOT), x + u(22), y + u(14), Px.Weight.BOLD, u(10), DreamUi.FAINT);
+        int ry = y + u(32), rh = u(28);
+        int total = 0;
+        for (Module m : Modules.everything()) if (m != Modules.PREFS && m.enabled()) total++;
+        // foot: how much is on
+        int fy = y + h - u(30);
+        Px.round(g, x + u(22), fy + u(4), u(7), u(7), u(4), DreamUi.GOOD);
+        Px.text(g, tr("Включено") + ": " + total, x + u(36), fy + u(1), Px.Weight.SEMIBOLD, u(11.5), DreamUi.MUTED);
         for (Category c : Category.values()) {
             List<Module> ms = this.modules(c, "");
             if (ms.isEmpty()) continue;
             int on = 0;
             for (Module m : ms) if (m.enabled()) on++;
             String key = "cat:" + c;
-            boolean sel = c == chosen && this.search.isEmpty();
+            boolean sel = c == chosen && this.search.isEmpty() && this.page == null;
             float s = this.approach(key + ":sel", sel ? 1.0F : 0.0F, dt * 12.0F);
             float hv = this.hover(key);
             int bx = x + u(10), bw = w - u(20);
-            if (s > 0.01F) Px.round(g, bx, ry, bw, rh, u(8), Px.a(DreamUi.accent(), Math.round(34 * s)));
-            else if (hv > 0.01F) Px.round(g, bx, ry, bw, rh, u(8), Px.a(0xFFFFFFFF, Math.round(9 * hv)));
-            if (s > 0.01F)
-                Px.round(g, bx, ry + u(9), u(3), rh - u(18), u(1), Px.a(DreamUi.accent(), Math.round(255 * s)));
+            if (s > 0.01F) {
+                Px.round(g, bx, ry, bw, rh, u(8), Px.a(0xFFFFFFFF, Math.round(22 * s)));
+                Px.round(g, bx, ry, bw, rh, u(8), Px.a(DreamUi.accent(), Math.round(18 * s)));
+                Px.outline(g, bx, ry, bw, rh, u(8), Px.a(0xFFFFFFFF, Math.round(20 * s)));
+                Px.round(
+                        g,
+                        bx + u(1),
+                        ry + u(9),
+                        Math.max(2, u(3)),
+                        rh - u(18),
+                        u(2),
+                        Px.a(DreamUi.accent(), Math.round(255 * s)));
+            } else if (hv > 0.01F) Px.round(g, bx, ry, bw, rh, u(8), Px.a(0xFFFFFFFF, Math.round(12 * hv)));
             int tc = Px.mix(Px.mix(DreamUi.MUTED, DreamUi.TEXT, hv * 0.7F), DreamUi.TEXT, s);
             int tx = bx + u(14);
             if (Px.hasIcon(c.icon)) {
@@ -223,31 +277,78 @@ public final class ClickGui extends DreamScreen {
                         tx,
                         ry + (rh - u(14)) / 2,
                         u(14),
-                        Px.mix(DreamUi.FAINT, DreamUi.accent(), Math.max(s, hv * 0.5F)));
+                        Px.mix(Px.mix(DreamUi.MUTED, DreamUi.TEXT, hv), DreamUi.accentText(), s));
                 tx += u(24);
             }
             Px.text(
                     g,
-                    Px.ellipsize(tr(c.title), Px.Weight.MEDIUM, u(12.5), bw - u(70)),
+                    Px.ellipsize(tr(c.title), Px.Weight.SEMIBOLD, u(13), bw - u(76)),
                     tx,
-                    ry + (rh - u(12.5)) / 2,
-                    Px.Weight.MEDIUM,
-                    u(12.5),
+                    ry + (rh - u(13)) / 2,
+                    Px.Weight.SEMIBOLD,
+                    u(13),
                     tc);
-            if (on > 0)
-                Px.textRight(
+            if (on > 0) {
+                // the count of what is on, as a badge: lit in the accent while chosen
+                String n = String.valueOf(on);
+                int fs = u(10), bh = u(18);
+                int bw2 = Math.max(u(22), Px.textWidth(n, Px.Weight.BOLD, fs) + u(12));
+                int bx2 = bx + bw - u(8) - bw2, by2 = ry + (rh - bh) / 2;
+                Px.round(g, bx2, by2, bw2, bh, bh / 2, Px.mix(0x1AFFFFFF, DreamUi.accent(), s));
+                Px.textCenter(
                         g,
-                        String.valueOf(on),
-                        bx + bw - u(10),
-                        ry + (rh - u(10.5)) / 2,
-                        Px.Weight.SEMIBOLD,
-                        u(10.5),
-                        Px.a(DreamUi.accentText(), 200));
+                        n,
+                        bx2 + bw2 / 2,
+                        by2 + (bh - fs) / 2,
+                        Px.Weight.BOLD,
+                        fs,
+                        Px.mix(DreamUi.MUTED, 0xFFFFFFFF, s));
+            }
             this.hit(key, bx, ry, bw, rh, () -> {
                 chosen = c;
+                this.closePage();
                 this.search = "";
                 Config.dirty();
             });
+            ry += rh + u(2);
+        }
+
+        // Style: the wardrobe, the effect studio and the configs, shown right here in place of the functions
+        ry += u(8);
+        Px.text(g, tr("Стиль").toUpperCase(Locale.ROOT), x + u(22), ry + u(4), Px.Weight.BOLD, u(10), DreamUi.FAINT);
+        ry += u(20);
+        String[][] pages = {
+            {"a.cosmetics", "Гардероб", "3"}, {"a.sparkle", "Effect Studio", "4"}, {"a.presets", "Конфиги", "6"}
+        };
+        for (String[] p : pages) {
+            String key = "page:" + p[2];
+            int to = Integer.parseInt(p[2]);
+            float hv = this.hover(key);
+            float s = this.approach(key + ":sel", this.pageId == to && this.search.isEmpty() ? 1.0F : 0.0F, dt * 12.0F);
+            int bx = x + u(10), bw = w - u(20);
+            if (s > 0.01F) {
+                Px.round(g, bx, ry, bw, rh, u(8), Px.a(0xFFFFFFFF, Math.round(22 * s)));
+                Px.round(g, bx, ry, bw, rh, u(8), Px.a(DreamUi.accent(), Math.round(18 * s)));
+                Px.outline(g, bx, ry, bw, rh, u(8), Px.a(0xFFFFFFFF, Math.round(20 * s)));
+                Px.round(
+                        g,
+                        bx + u(1),
+                        ry + u(9),
+                        Math.max(2, u(3)),
+                        rh - u(18),
+                        u(2),
+                        Px.a(DreamUi.accent(), Math.round(255 * s)));
+            } else if (hv > 0.01F) Px.round(g, bx, ry, bw, rh, u(8), Px.a(0xFFFFFFFF, Math.round(12 * hv)));
+            int col = Px.mix(Px.mix(Px.mix(DreamUi.MUTED, DreamUi.TEXT, 0.7F), DreamUi.TEXT, hv), DreamUi.TEXT, s);
+            Px.icon(
+                    g,
+                    p[0],
+                    bx + u(14),
+                    ry + (rh - u(14)) / 2,
+                    u(14),
+                    Px.mix(Px.mix(DreamUi.MUTED, DreamUi.TEXT, hv), DreamUi.accentText(), s));
+            Px.text(g, tr(p[1]), bx + u(38), ry + (rh - u(13)) / 2, Px.Weight.SEMIBOLD, u(13), col);
+            this.hit(key, bx, ry, bw, rh, () -> this.openPage(to));
             ry += rh + u(2);
         }
     }
@@ -255,10 +356,29 @@ public final class ClickGui extends DreamScreen {
     /** The chosen category's functions (or the search results) in two columns, scrolled together. */
     private void content(GuiGraphics g, float dt) {
         int x = this.cx0, y = this.cy0, w = this.cw0, h = this.ch0;
+        if (!this.search.isEmpty()) this.closePage();
+        if (this.page != null) {
+            String[] head = this.pageId == 4
+                    ? new String[] {"Effect Studio", "Смотри эффект в деле и настраивай его"}
+                    : this.pageId == 6
+                            ? new String[] {"Конфиги", "Сохраняй свои настройки и переключайся между ними"}
+                            : new String[] {"Гардероб", "Плащи, ножи, оружие и аксессуары"};
+            Px.text(g, tr(head[0]), x, y + u(4), Px.Weight.BOLD, u(21), DreamUi.TEXT);
+            Px.text(g, tr(head[1]), x, y + u(29), Px.Weight.MEDIUM, u(11), DreamUi.FAINT);
+            this.px0 = x;
+            this.py0 = y + u(50);
+            this.pw0 = w + u(10);
+            this.ph0 = h - u(50) + u(26);
+            return;
+        }
         List<Module> ms = this.search.isEmpty() ? this.modules(chosen, "") : this.found();
         String heading = this.search.isEmpty() ? tr(chosen.title) : tr("Найдено") + ": " + ms.size();
-        Px.text(g, heading, x, y + u(6), Px.Weight.SEMIBOLD, u(17), DreamUi.TEXT);
-        String sub = this.search.isEmpty() ? Lang.tr(chosen.subtitle) : "";
+        Px.text(g, heading, x, y + u(4), Px.Weight.BOLD, u(21), DreamUi.TEXT);
+        int lit = 0;
+        for (Module m : ms) if (m.enabled()) lit++;
+        String sub = this.search.isEmpty()
+                ? ms.size() + " " + tr("функций") + " · " + lit + " " + tr("вкл") + "   " + Lang.tr(chosen.subtitle)
+                : "";
         if (!sub.isEmpty())
             Px.text(
                     g,
@@ -299,12 +419,15 @@ public final class ClickGui extends DreamScreen {
 
     private int laneHeight(List<Module> ms, int w, float dt) {
         int hgt = 0;
-        for (Module m : ms) hgt += u(36) + u(6) + Math.round(this.openAmount(m, dt) * this.settingsHeight(m, w));
+        for (Module m : ms) hgt += u(CARD) + u(8) + Math.round(this.openAmount(m, dt) * this.settingsHeight(m, w));
         return hgt;
     }
 
+    /** A function's card head: its name, one line of what it does, the switch. */
+    private static final int CARD = 56;
+
     private void lane(GuiGraphics g, List<Module> ms, int x, int y, int w, int top, int bottom, float dt) {
-        for (Module m : ms) y = this.moduleRow(g, m, x, y, w, top, bottom, dt) + u(6);
+        for (Module m : ms) y = this.moduleRow(g, m, x, y, w, top, bottom, dt) + u(8);
     }
 
     private List<Module> modules(Category c, String q) {
@@ -329,26 +452,51 @@ public final class ClickGui extends DreamScreen {
     }
 
     private int moduleRow(GuiGraphics g, Module m, int x, int y, int w, int top, int bottom, float dt) {
-        int rh = u(36);
+        int rh = u(CARD);
         String key = "mod:" + m.id;
         boolean visible = y + rh > top && y < bottom;
         float lit = this.approach("lit:" + m.id, m.enabled() ? 1.0F : 0.0F, dt * 12.0F);
         float openNow = this.openAmount(m, 0.0F);
         int cardH = rh + Math.round(openNow * this.settingsHeight(m, w));
         if (y + cardH > top && y < bottom) {
-            // the card behind the function and its open settings
+            // the card behind the function and its open settings: glass that lights up in the accent when on
             float hv0 = this.hover(key);
-            Px.round(g, x, y, w, cardH, u(9), Px.mix(0xFF121319, 0xFF171821, hv0));
-            if (lit > 0.01F) Px.round(g, x, y, w, cardH, u(9), Px.a(DreamUi.accent(), Math.round(20 * lit)));
-            Px.outline(g, x, y, w, cardH, u(9), lit > 0.5F ? Px.a(DreamUi.accent(), Math.round(70 * lit)) : 0x10FFFFFF);
+            Px.round(g, x, y, w, cardH, u(10), Px.mix(0xFF111216, 0xFF191A20, hv0));
+            if (lit > 0.01F) {
+                Px.round(g, x, y, w, cardH, u(10), Px.a(DreamUi.accent(), Math.round(24 * lit)));
+                Px.vgrad(
+                        g,
+                        x + u(4),
+                        y + u(1),
+                        w - u(8),
+                        Math.min(cardH, rh) / 2,
+                        Px.a(DreamUi.accent(), Math.round(22 * lit)),
+                        0x00000000);
+            }
+            Px.outline(
+                    g,
+                    x,
+                    y,
+                    w,
+                    cardH,
+                    u(10),
+                    Px.mix(Px.a(0xFFFFFF, Math.round(22 + 22 * hv0)), Px.a(DreamUi.accent(), 150), lit));
+            // the accent bar on the left edge of a lit function
+            if (lit > 0.01F) {
+                int bh = Math.round((rh - u(24)) * lit);
+                Px.round(g, x + u(1), y + (rh - bh) / 2, Math.max(2, u(3)), bh, u(2), DreamUi.accent());
+            }
         }
         if (visible) {
             float hv = this.hover(key);
-            int col = Px.mix(DreamUi.MUTED, DreamUi.TEXT, Math.max(lit, hv * 0.6F));
-            String name = Px.ellipsize(m.title(), Px.Weight.MEDIUM, u(13), w - u(90));
-            Px.text(g, name, x + u(14), y + (rh - u(13)) / 2, Px.Weight.MEDIUM, u(13), col);
+            int col = Px.mix(Px.mix(DreamUi.MUTED, DreamUi.TEXT, 0.75F), DreamUi.TEXT, Math.max(lit, hv));
+            String name = Px.ellipsize(m.title(), Px.Weight.SEMIBOLD, u(14), w - u(110));
+            Px.text(g, name, x + u(16), y + u(11), Px.Weight.SEMIBOLD, u(14), col);
+            String about = Px.ellipsize(Lang.tr(m.description), Px.Weight.MEDIUM, u(10.5), w - u(32));
+            Px.text(g, about, x + u(16), y + u(33), Px.Weight.MEDIUM, u(10.5), Px.a(DreamUi.MUTED, 210));
+            int lh = u(36); // the controls sit on the name's line
             // the switch, right
-            int sw = u(26), sh = u(14), sx = x + w - u(12) - sw, sy = y + (rh - sh) / 2;
+            int sw = u(32), sh = u(18), sx = x + w - u(14) - sw, sy = y + u(9);
             Px.round(g, sx, sy, sw, sh, sh / 2, Px.mix(0xFF23252F, DreamUi.accent(), lit));
             int ks = sh - u(4);
             Px.round(
@@ -362,7 +510,7 @@ public final class ClickGui extends DreamScreen {
             float open = openNow;
             if (hasSettings(m)) {
                 // three dots that turn into a dash when open
-                int dx = sx - u(16), dy = y + rh / 2;
+                int dx = sx - u(16), dy = y + lh / 2;
                 int dc = Px.a(DreamUi.MUTED, Math.round(110 + 100 * hv));
                 if (open < 0.5F) {
                     for (int k = -1; k <= 1; k++) Px.circle(g, dx + k * u(4), dy, Math.max(1, u(1.3)), dc);
@@ -373,9 +521,9 @@ public final class ClickGui extends DreamScreen {
             if (m.bind >= 0) {
                 String b = Keys.label(m.bind);
                 int bw = Px.textWidth(b, Px.Weight.MEDIUM, u(9.5)) + u(8);
-                int bx = x + w - u(70) - bw;
-                Px.round(g, bx, y + u(10), bw, rh - u(20), u(4), 0x14FFFFFF);
-                Px.text(g, b, bx + u(4), y + (rh - u(9.5)) / 2, Px.Weight.MEDIUM, u(9.5), DreamUi.FAINT);
+                int bx = x + w - u(78) - bw;
+                Px.round(g, bx, y + u(10), bw, lh - u(20), u(4), 0x14FFFFFF);
+                Px.text(g, b, bx + u(4), y + (lh - u(9.5)) / 2, Px.Weight.MEDIUM, u(9.5), DreamUi.FAINT);
             }
             if (y >= top - u(2) && y + rh <= bottom + u(2)) {
                 this.hit(
@@ -672,6 +820,7 @@ public final class ClickGui extends DreamScreen {
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {
         int x = (int) Math.round(Px.px(e.x())), y = (int) Math.round(Px.px(e.y()));
+        if (this.inPage(x, y)) return this.page.mouseClicked(e, doubleClick);
         this.editing = null;
         if (this.capture != null) {
             // a mouse button as a bind (except the left one, which cancels)
@@ -725,6 +874,7 @@ public final class ClickGui extends DreamScreen {
             this.slide(this.sliding, x);
             return true;
         }
+        if (this.page != null && this.page.mouseDragged(e, dx, dy)) return true;
         return super.mouseDragged(e, dx, dy);
     }
 
@@ -740,12 +890,14 @@ public final class ClickGui extends DreamScreen {
             Config.dirty();
             return true;
         }
+        if (this.page != null && this.page.mouseReleased(e)) return true;
         return super.mouseReleased(e);
     }
 
     @Override
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
         int x = (int) Math.round(Px.px(mx)), y = (int) Math.round(Px.px(my));
+        if (this.inPage(x, y)) return this.page.mouseScrolled(mx, my, sx, sy);
         if (x >= this.cx0 - u(10) && x < this.cx0 + this.cw0 + u(20) && y >= this.cy0 && y < this.cy0 + this.ch0) {
             this.scrollTo.put(this.view, this.scrollTo.getOrDefault(this.view, 0.0F) - (float) sy * u(70));
         }
@@ -763,6 +915,7 @@ public final class ClickGui extends DreamScreen {
     @Override
     public boolean keyPressed(KeyEvent e) {
         int k = e.key();
+        if (this.page != null && this.page.wantsKeys()) return this.page.keyPressed(e);
         if (this.capture != null) {
             this.bind(k == GLFW.GLFW_KEY_ESCAPE || k == GLFW.GLFW_KEY_BACKSPACE || k == GLFW.GLFW_KEY_DELETE ? -1 : k);
             return true;
@@ -796,6 +949,7 @@ public final class ClickGui extends DreamScreen {
     public boolean charTyped(CharacterEvent e) {
         String s = e.codepointAsString();
         if (s.isEmpty() || s.codePointAt(0) < 32) return false;
+        if (this.page != null && this.page.wantsKeys()) return this.page.charTyped(e);
         if (this.editing != null) {
             String v = this.editing.get() == null ? "" : this.editing.get();
             if (v.length() < this.editing.max) {
@@ -817,6 +971,7 @@ public final class ClickGui extends DreamScreen {
 
     @Override
     public void onClose() {
+        this.closePage();
         Config.dirty();
         super.onClose();
     }
@@ -859,6 +1014,22 @@ public final class ClickGui extends DreamScreen {
     }
 
     /** Development only (the self-test): opens the settings of a function and shows its category. */
+    public ClickGui showing(int to) {
+        this.pendingPage = to;
+        return this;
+    }
+
+    private int pendingPage;
+
+    @Override
+    protected void init() {
+        super.init();
+        if (this.pendingPage != 0) {
+            this.openPage(this.pendingPage);
+            this.pendingPage = 0;
+        }
+    }
+
     public ClickGui opening(Module m) {
         OPEN.add(m.id);
         chosen = m.category;
