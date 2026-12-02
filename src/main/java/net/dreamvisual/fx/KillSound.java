@@ -38,7 +38,17 @@ public final class KillSound extends Module {
             new Sound("what_a_kill", "What a kill!"),
             new Sound("excellent", "Excellent elimination!"),
             new Sound("godlike", "Godlike"));
+    /** The player's own files, in turn: one after another, kill by kill. */
+    public static final String OWN_TURN = "Свои: по очереди";
+    /** The player's own files as a kill streak: the 1st file for the 1st kill in a row, the 2nd for the 2nd... */
+    public static final String OWN_STREAK = "Свои: серия убийств";
+
     public final Setting.Mode sound;
+    public final Setting.Action folder;
+    private final OwnSounds own = new OwnSounds("kill");
+    private int turn, streak;
+    private boolean wasDead;
+    private int refreshIn;
     public final Setting.Num volume;
     public final Setting.Bool players;
     private final Map<Integer, Long> hit;
@@ -52,8 +62,18 @@ public final class KillSound extends Module {
                 "Фраза диктора, когда твоя цель умирает — моб или игрок. Слышишь только ты.",
                 Category.COMBAT,
                 false);
-        this.sound = this.add(new Setting.Mode("sound", "Звук", ((Sound) ALL.get(0)).name(), (String[])
-                ALL.stream().map(Sound::name).toArray((x$0) -> new String[x$0])));
+        String[] names = new String[ALL.size() + 2];
+        for (int i = 0; i < ALL.size(); i++) names[i] = ALL.get(i).name();
+        names[ALL.size()] = OWN_TURN;
+        names[ALL.size() + 1] = OWN_STREAK;
+        this.sound = this.add(new Setting.Mode("sound", "Звук", ALL.get(0).name(), names));
+        // mp3, ogg or wav files of the player's own, from a folder: sorted by name, a leading number sets the order
+        this.folder = this.add(new Setting.Action(
+                "folder",
+                "Свои звуки",
+                () -> net.dreamvisual.core.Lang.tr("Папка") + " ("
+                        + this.own.list().size() + ")",
+                () -> net.minecraft.util.Util.getPlatform().openPath(this.own.folder())));
         this.volume = this.add(new Setting.Num("volume", "Громкость", 100.0, 0.0, 100.0, 5.0, "%"));
         this.players = this.add(new Setting.Bool("players", "Только игроки", false));
         this.hit = new HashMap<>();
@@ -77,9 +97,19 @@ public final class KillSound extends Module {
     }
 
     public void tick() {
-        ClientLevel level = Minecraft.getInstance().level;
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
+        if (--this.refreshIn <= 0) {
+            this.refreshIn = 40;
+            this.own.refresh();
+        }
+        // a streak ends when you die or leave the world
+        boolean dead = mc.player == null || mc.player.isDeadOrDying();
+        if (dead && !this.wasDead) this.streak = 0;
+        this.wasDead = dead;
         if (level == null) {
             this.hit.clear();
+            this.streak = 0;
         } else {
             long now = System.currentTimeMillis();
             this.hit.entrySet().removeIf((en) -> {
@@ -93,7 +123,7 @@ public final class KillSound extends Module {
                             return false;
                         } else {
                             if (!this.players.on() || l instanceof Player) {
-                                this.play(this.current());
+                                this.killed();
                             }
 
                             return true;
@@ -104,6 +134,37 @@ public final class KillSound extends Module {
                 }
             });
         }
+    }
+
+    private void killed() {
+        this.streak++;
+        if (this.sound.is(OWN_TURN) || this.sound.is(OWN_STREAK)) {
+            List<OwnSounds.Decoded> list = this.own.list();
+            if (list.isEmpty()) {
+                this.play(ALL.get(0));
+                return;
+            }
+            int i = this.sound.is(OWN_STREAK)
+                    ? Math.min(this.streak, list.size()) - 1
+                    : Math.floorMod(this.turn++, list.size());
+            long now = System.currentTimeMillis();
+            if (now - this.playedAt < 250L || this.volume.get() <= 0.0) return;
+            this.playedAt = now;
+            OwnSounds.play(list.get(i), this.volume.f() / 100.0F);
+            return;
+        }
+        this.play(this.current());
+    }
+
+    /** Plays the chosen sound once (the preview in the menu); with own files, the first of them. */
+    public void preview() {
+        if (this.sound.is(OWN_TURN) || this.sound.is(OWN_STREAK)) {
+            this.own.refresh();
+            List<OwnSounds.Decoded> list = this.own.list();
+            if (!list.isEmpty()) OwnSounds.play(list.get(0), this.volume.f() / 100.0F);
+            return;
+        }
+        this.play(this.current());
     }
 
     public void play(Sound s) {

@@ -291,6 +291,8 @@ in vec4 FragColor;
 
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
+// the hands at an eighth of the size, grown by the reach of the glow and the flames: 0 = no hand near this pixel
+uniform sampler2D Sampler2;
 
 out vec4 OutColor;
 
@@ -1674,6 +1676,7 @@ bool hand_near(vec2 uv, vec2 px, float reachDown, float side, float up) {
 vec4 hand_fire(vec4 hand, vec2 uv, float t, float size, bool overlay) {
     vec2 px = 1.0 / Resolution;
     float reach = 70.0 * max(size, 0.2);
+    if (hand.a <= 0.004 && texture(Sampler2, uv).r <= 0.0) return vec4(0.0);
     if (hand.a <= 0.004 && !hand_near(uv, px, reach, reach * 0.3, 0.0)) return vec4(0.0);
     float heat = 0.0;
     // the sideways sway at three heights, blended between them: was one noise per sample
@@ -1707,6 +1710,8 @@ vec4 hand_fire(vec4 hand, vec2 uv, float t, float size, bool overlay) {
 vec4 hand_glow(vec4 hand, vec2 uv, float t, float size, bool overlay) {
     vec2 px = 1.0 / Resolution;
     float radius = 16.0 * max(size, 0.2) + 2.0;
+    // most of the screen is far from any hand: one tap of the small mask tells, instead of twenty
+    if (hand.a <= 0.004 && texture(Sampler2, uv).r <= 0.0) return vec4(0.0);
     // nothing of the hand within the glow's reach: nothing to draw (checked on the outer ring and halfway)
     if (hand.a <= 0.004) {
         bool any = false;

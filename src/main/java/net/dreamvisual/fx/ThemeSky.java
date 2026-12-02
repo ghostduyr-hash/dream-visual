@@ -128,6 +128,7 @@ public final class ThemeSky {
             baked.destroyBuffers();
             baked = null;
         }
+        SkyHalfRes.release();
     }
 
     public static void render(SkyShader w) {
@@ -181,9 +182,12 @@ public final class ThemeSky {
                 DATA.flip();
                 encoder.writeToBuffer(uniforms.slice(), DATA);
                 RenderTarget target = mc.getMainRenderTarget();
+                // the procedural skies at half size (a quarter of the pixels); the baked ones only look up a texture
+                com.mojang.blaze3d.textures.GpuTextureView into =
+                        bakes ? target.getColorTextureView() : SkyHalfRes.begin();
 
-                try (RenderPass pass = encoder.createRenderPass(
-                        () -> "Dream Visual theme sky", target.getColorTextureView(), OptionalInt.empty())) {
+                try (RenderPass pass =
+                        encoder.createRenderPass(() -> "Dream Visual theme sky", into, OptionalInt.empty())) {
                     pass.setPipeline(p);
                     pass.setUniform("ThemeSky", uniforms);
                     if (bakes) {
@@ -195,6 +199,7 @@ public final class ThemeSky {
 
                     pass.draw(0, 3);
                 }
+                if (!bakes) SkyHalfRes.finish();
             } catch (RuntimeException e) {
                 if (REPORTED.add(key)) {
                     System.err.println("[DreamVisual] Theme sky " + key + ": " + e);

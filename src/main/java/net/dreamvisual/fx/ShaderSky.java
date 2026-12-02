@@ -85,6 +85,7 @@ public final class ShaderSky {
             uniforms.close();
             uniforms = null;
         }
+        SkyHalfRes.release();
     }
 
     public static boolean render(SkyShader w) {
@@ -118,13 +119,15 @@ public final class ShaderSky {
                     }
 
                     RenderTarget target = mc.getMainRenderTarget();
+                    // shaded at half size (a quarter of the pixels), then laid over the frame
+                    com.mojang.blaze3d.textures.GpuTextureView into = SkyHalfRes.begin();
                     Camera camera = mc.gameRenderer.getMainCamera();
                     ShaderSkyUniforms.write(
                             DATA,
                             w,
                             (float) (System.currentTimeMillis() - started) / 1000.0F,
-                            target.width,
-                            target.height,
+                            SkyHalfRes.width(),
+                            SkyHalfRes.height(),
                             camera.yRot(),
                             camera.xRot(),
                             ((Integer) mc.options.fov().get()).floatValue(),
@@ -137,12 +140,13 @@ public final class ShaderSky {
                     CommandEncoder encoder = device.createCommandEncoder();
                     encoder.writeToBuffer(uniforms.slice(), DATA);
 
-                    try (RenderPass pass = encoder.createRenderPass(
-                            () -> "Dream Visual animated sky", target.getColorTextureView(), OptionalInt.empty())) {
+                    try (RenderPass pass =
+                            encoder.createRenderPass(() -> "Dream Visual animated sky", into, OptionalInt.empty())) {
                         pass.setPipeline(p);
                         pass.setUniform("ShaderSky", uniforms);
                         pass.draw(0, 3);
                     }
+                    SkyHalfRes.finish();
 
                     return true;
                 }

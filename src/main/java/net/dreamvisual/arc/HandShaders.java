@@ -82,6 +82,12 @@ public final class HandShaders extends Module {
     public final Setting.Bool only;
     private static RenderTarget hand;
     private static RenderTarget scene;
+    // the hands at an eighth of the size, grown by the glow's or the flames' reach (see hand_mask_*.fsh)
+    private static RenderTarget maskA, maskB;
+    private static boolean masked;
+    private static GpuBuffer maskAcross, maskDown;
+    private static final ByteBuffer MASK = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder());
+    private static RenderPipeline maskDownPipe, maskGrowPipe;
     private static GpuBuffer uniforms;
     /** A second uniform block: with each hand on its own, the two halves are drawn with different settings. */
     private static GpuBuffer uniformsLeft;
@@ -159,6 +165,15 @@ public final class HandShaders extends Module {
             }
             GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
             GpuTextureView target = oldColour != null ? oldColour : main.getColorTextureView();
+            // the glow and the flames look around each pixel for a hand; a small mask lets the far pixels stop at once
+            float reach = 0.0F;
+            for (Hands.Side s :
+                    hands.sync.on() ? new Hands.Side[] {hands.right} : new Hands.Side[] {hands.left, hands.right}) {
+                int m = s.shaderMode();
+                if (m == 40 || s.fireOverlay()) reach = Math.max(reach, 70.0F * 3.0F);
+                if (m == 41 || s.glowOverlay()) reach = Math.max(reach, 16.0F * 3.0F + 2.0F);
+            }
+            masked = reach > 0.0F && mask(encoder, main, reach + 16.0F, sampler);
             if (hands.sync.on()) {
                 side(encoder, 0, hands.right, main, sampler, target, -1);
             } else {
@@ -266,11 +281,91 @@ public final class HandShaders extends Module {
             pass.setUniform("ArcHand", block);
             pass.bindTexture("Sampler0", hand.getColorTextureView(), sampler);
             pass.bindTexture("Sampler1", scene.getColorTextureView(), sampler);
+            pass.bindTexture("Sampler2", (masked ? maskA : hand).getColorTextureView(), sampler);
             pass.draw(0, 3);
         }
     }
 
+    /** Builds the mask: the hands shrunk to an eighth, then grown by {@code reachPx} across and down. */
+    private static boolean mask(CommandEncoder encoder, RenderTarget main, float reachPx, GpuSampler sampler) {
+        GpuDevice device = RenderSystem.getDevice();
+        if (maskDownPipe == null) {
+            maskDownPipe = maskPipeline("hand_mask_down", false);
+            maskGrowPipe = maskPipeline("hand_mask_grow", true);
+        }
+        if (!device.precompilePipeline(maskDownPipe).isValid()
+                || !device.precompilePipeline(maskGrowPipe).isValid()) return false;
+        int w = Math.max(1, (main.width + 7) / 8), h = Math.max(1, (main.height + 7) / 8);
+        if (maskA == null || maskA.width != w || maskA.height != h) {
+            if (maskA != null) maskA.destroyBuffers();
+            if (maskB != null) maskB.destroyBuffers();
+            maskA = new TextureTarget("Dream Visual hand mask", w, h, false);
+            maskB = new TextureTarget("Dream Visual hand mask 2", w, h, false);
+        }
+        if (maskAcross == null) maskAcross = device.createBuffer(() -> "Dream Visual hand mask across", 136, 16L);
+        if (maskDown == null) maskDown = device.createBuffer(() -> "Dream Visual hand mask down", 136, 16L);
+        float texels = (float) Math.ceil(reachPx / 8.0F);
+        MASK.clear();
+        MASK.putFloat(1.0F / w).putFloat(0.0F).putFloat(texels).putFloat(0.0F).flip();
+        encoder.writeToBuffer(maskAcross.slice(), MASK);
+        MASK.clear();
+        MASK.putFloat(0.0F).putFloat(1.0F / h).putFloat(texels).putFloat(0.0F).flip();
+        encoder.writeToBuffer(maskDown.slice(), MASK);
+        GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+        try (RenderPass p = encoder.createRenderPass(
+                () -> "Dream Visual hand mask", maskA.getColorTextureView(), OptionalInt.empty())) {
+            p.setPipeline(maskDownPipe);
+            p.bindTexture("Sampler0", hand.getColorTextureView(), sampler);
+            p.draw(0, 3);
+        }
+        try (RenderPass p = encoder.createRenderPass(
+                () -> "Dream Visual hand mask across", maskB.getColorTextureView(), OptionalInt.empty())) {
+            p.setPipeline(maskGrowPipe);
+            p.setUniform("HandMask", maskAcross);
+            p.bindTexture("Sampler0", maskA.getColorTextureView(), nearest);
+            p.draw(0, 3);
+        }
+        try (RenderPass p = encoder.createRenderPass(
+                () -> "Dream Visual hand mask down", maskA.getColorTextureView(), OptionalInt.empty())) {
+            p.setPipeline(maskGrowPipe);
+            p.setUniform("HandMask", maskDown);
+            p.bindTexture("Sampler0", maskB.getColorTextureView(), nearest);
+            p.draw(0, 3);
+        }
+        return true;
+    }
+
+    private static RenderPipeline maskPipeline(String shader, boolean grow) {
+        RenderPipeline.Builder b = RenderPipeline.builder()
+                .withLocation(Identifier.fromNamespaceAndPath("dreamvisual", "pipeline/" + shader))
+                .withVertexShader(Identifier.fromNamespaceAndPath("dreamvisual", "core/theme_sky"))
+                .withFragmentShader(Identifier.fromNamespaceAndPath("dreamvisual", "core/" + shader))
+                .withSampler("Sampler0")
+                .withVertexFormat(DefaultVertexFormat.EMPTY, Mode.TRIANGLES)
+                .withCull(false)
+                .withDepthWrite(false)
+                .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST);
+        if (grow) b = b.withUniform("HandMask", UniformType.UNIFORM_BUFFER);
+        return b.build();
+    }
+
     public static void close() {
+        if (maskA != null) {
+            maskA.destroyBuffers();
+            maskA = null;
+        }
+        if (maskB != null) {
+            maskB.destroyBuffers();
+            maskB = null;
+        }
+        if (maskAcross != null) {
+            maskAcross.close();
+            maskAcross = null;
+        }
+        if (maskDown != null) {
+            maskDown.close();
+            maskDown = null;
+        }
         if (captured) {
             RenderSystem.outputColorTextureOverride = oldColour;
             RenderSystem.outputDepthTextureOverride = oldDepth;
@@ -313,6 +408,7 @@ public final class HandShaders extends Module {
                 .withUniform("ArcHand", UniformType.UNIFORM_BUFFER)
                 .withSampler("Sampler0")
                 .withSampler("Sampler1")
+                .withSampler("Sampler2")
                 .withVertexFormat(DefaultVertexFormat.EMPTY, Mode.TRIANGLES)
                 .withBlend(BlendFunction.TRANSLUCENT)
                 .withCull(false)

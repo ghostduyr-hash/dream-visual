@@ -600,7 +600,7 @@ public final class Studio {
                 } else if (selected == Modules.KILL) {
                     Modules.KILL.preview(feet);
                 } else {
-                    Modules.KILLSOUND.play(Modules.KILLSOUND.current());
+                    Modules.KILLSOUND.preview();
                 }
             } else if (story() == Studio.Story.TOTEM) {
                 Effects.hit("Искры", chest, Theme.accent2(), last ? 1.0F : 0.7F, last);

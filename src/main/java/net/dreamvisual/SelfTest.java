@@ -129,6 +129,19 @@ final class SelfTest {
     private static void menuSteps(Minecraft mc) {
         menuTick++;
         // -Ddream.selftest.startup=true: how long the game takes to reach the main menu, then quit
+        // -Ddream.selftest.sounds=true: the own kill sounds are found, decoded and played as a streak
+        if (Boolean.getBoolean("dream.selftest.sounds")) {
+            if (menuTick == 1) {
+                Modules.KILLSOUND.sound.set(net.dreamvisual.fx.KillSound.OWN_STREAK);
+                Modules.KILLSOUND.tick();
+            }
+            if (menuTick == 120) {
+                LOG.info("selftest: own kill sounds: {}", Modules.KILLSOUND.folder.label());
+                Modules.KILLSOUND.preview();
+            }
+            if (menuTick == 200) mc.stop();
+            return;
+        }
         // -Ddream.selftest.config=true: a config saved, everything reset, the config loaded: what came back wrong
         if (Boolean.getBoolean("dream.selftest.config")) {
             configRoundTrip();
@@ -451,6 +464,95 @@ final class SelfTest {
         if (tick == cam + 410) {
             mc.setScreen(null);
             LOG.info("selftest: visual done");
+            mc.stop();
+        }
+    }
+
+    private static long perfSum, perfN;
+    private static java.util.List<Module> perfOn;
+
+    /**
+     * Frame rate with the config as it is (-Ddream.selftest.perf=true), the camera turning slowly; with
+     * -Ddream.selftest.perf.off=true every function is switched off first, for the baseline.
+     */
+    private static void perf(Minecraft mc) {
+        if (tick == 2) {
+            mc.player.connection.sendCommand("time set 1000");
+            mc.player.connection.sendCommand("gamerule doDaylightCycle false");
+            if (Boolean.getBoolean("dream.selftest.perf.off"))
+                for (Module m : Modules.ALL) if (m != Modules.PREFS && m.enabled()) m.setEnabled(false);
+        }
+        mc.player.setYRot(mc.player.getYRot() + 0.6F);
+        if (tick == 280) shot(mc, "perf-look");
+        if (tick > 700) { // 35 s to settle (chunks, shaders), then the game's own frame counter, once a tick
+            perfSum += mc.getFps();
+            perfN++;
+        }
+        if (tick > 700 && (tick - 700) % 350 == 0) {
+            LOG.info(
+                    "selftest: perf {} fps (average of {} samples)",
+                    String.format("%.1f", perfSum / (double) perfN),
+                    perfN);
+        }
+        // -Ddream.selftest.perf.ab=<id>: that function off and on in turn, 5 s each, four times
+        String ab = System.getProperty("dream.selftest.perf.ab");
+        if (ab != null && tick >= 300) {
+            Module m = null;
+            for (Module x : Modules.ALL) if (x.id.equals(ab)) m = x;
+            int step = (tick - 300) / 100, at = (tick - 300) % 100;
+            if (step < 8 && m != null) {
+                if (at == 0) {
+                    m.setEnabled(step % 2 == 0);
+                    perfSum = perfN = 0;
+                }
+                if (at >= 40) {
+                    perfSum += mc.getFps();
+                    perfN++;
+                }
+                if (at == 99)
+                    LOG.info(
+                            "selftest: perf {} {}: {} fps",
+                            ab,
+                            m.enabled() ? "on" : "off",
+                            perfSum / Math.max(1, perfN));
+                return;
+            }
+            LOG.info("selftest: perf done");
+            mc.stop();
+            return;
+        }
+        // -Ddream.selftest.perf.each=true: every function that is on, switched off alone for 5 s: what it costs
+        if (Boolean.getBoolean("dream.selftest.perf.each")
+                && tick >= 400) { // starts after 20 s, when the chunks are in
+            if (tick == 400) {
+                perfOn = new java.util.ArrayList<>();
+                for (Module m : Modules.ALL) if (m != Modules.PREFS && m.enabled()) perfOn.add(m);
+            }
+            int step = (tick - 400) / 100, at = (tick - 400) % 100;
+            if (step <= perfOn.size()) {
+                Module m = step == 0 ? null : perfOn.get(step - 1);
+                if (at == 0) {
+                    if (step >= 2) perfOn.get(step - 2).setEnabled(true);
+                    if (m != null) m.setEnabled(false);
+                    perfSum = perfN = 0;
+                }
+                if (at >= 40) {
+                    perfSum += mc.getFps();
+                    perfN++;
+                }
+                if (at == 99)
+                    LOG.info(
+                            "selftest: perf without {}: {} fps",
+                            m == null ? "nothing" : m.id,
+                            perfSum / Math.max(1, perfN));
+                return;
+            }
+            LOG.info("selftest: perf done");
+            mc.stop();
+            return;
+        }
+        if (tick == 1400) {
+            LOG.info("selftest: perf done");
             mc.stop();
         }
     }
@@ -925,6 +1027,11 @@ final class SelfTest {
                     tick = 0;
                     return;
                 }
+                if (Boolean.getBoolean("dream.selftest.perf") && mc.player != null && mc.screen == null) {
+                    phase = 48;
+                    tick = 0;
+                    return;
+                }
                 if (Boolean.getBoolean("dream.selftest.menu") && mc.player != null && mc.screen == null) {
                     phase = 47;
                     tick = 0;
@@ -1042,6 +1149,7 @@ final class SelfTest {
             case 45 -> visual(mc);
             case 46 -> sky(mc);
             case 47 -> menu(mc);
+            case 48 -> perf(mc);
             default -> {}
         }
     }

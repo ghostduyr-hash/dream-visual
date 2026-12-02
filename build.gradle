@@ -67,6 +67,9 @@ dependencies {
 	// LuaJ (MIT), bundled jar-in-jar: runs the players' own Lua scripts from the Lua page, in a sandbox
 	implementation "org.luaj:luaj-jse:3.0.1"
 	include "org.luaj:luaj-jse:3.0.1"
+	// JLayer (LGPL-2.1), bundled jar-in-jar: decodes the players' own .mp3 kill sounds
+	implementation "javazoom:jlayer:1.0.1"
+	include "javazoom:jlayer:1.0.1"
 	// players run with Sodium (the launcher installs it): development runs do too; it is not put into our jar
 	modLocalRuntime "maven.modrinth:sodium:rkdTcxoT"
 
