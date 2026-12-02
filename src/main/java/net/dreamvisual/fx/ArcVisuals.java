@@ -123,7 +123,6 @@ public final class ArcVisuals {
 
             Modules.FT_HELPER.render(ctx, cam, pt);
             Modules.FT_REGIONS.render(ctx, cam, pt);
-            Modules.SEE_INVISIBLE.render(ctx, cam, pt);
             Extras.world(ctx, cam, pt);
 
             PlayerTrail trail = Modules.TRAILS;

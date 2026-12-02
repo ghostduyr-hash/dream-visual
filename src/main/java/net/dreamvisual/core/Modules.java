@@ -111,7 +111,6 @@ public final class Modules {
     public static final net.dreamvisual.fx.FtHelper FT_HELPER = new net.dreamvisual.fx.FtHelper();
     public static final net.dreamvisual.helper.FtEvents FT_EVENTS = new net.dreamvisual.helper.FtEvents();
     public static final net.dreamvisual.fx.FtRegions FT_REGIONS = new net.dreamvisual.fx.FtRegions();
-    public static final net.dreamvisual.fx.SeeInvisible SEE_INVISIBLE = new net.dreamvisual.fx.SeeInvisible();
     public static final net.dreamvisual.hud.Totems.Tracker TOTEM_TRACKER = new net.dreamvisual.hud.Totems.Tracker();
     public static final net.dreamvisual.hud.Totems.Bar TOTEM_BAR = new net.dreamvisual.hud.Totems.Bar();
     public static final net.dreamvisual.fx.Extras.HitColor HIT_COLOR = new net.dreamvisual.fx.Extras.HitColor();
@@ -197,6 +196,7 @@ public final class Modules {
     public static final Wearables BACKPACKS;
     public static final Wearables HEADWEAR;
     public static final KillSound KILLSOUND;
+    public static final net.dreamvisual.fx.KillMessage KILL_MESSAGE = new net.dreamvisual.fx.KillMessage();
     public static final HitSound HITSOUND;
     public static final Optimizer OPTIMIZER;
     public static final Notify.Prefs NOTIFY;
@@ -397,9 +397,8 @@ public final class Modules {
                 BACKPACKS,
                 HEADWEAR,
                 EMOTES));
-        ALL.addAll(List.of(KILLSOUND, HITSOUND, OPTIMIZER, HIT_RANGE, SLIPSTREAM, ARROW_TAGS));
-        ALL.addAll(
-                List.of(FT_ITEMS, FT_EVENTS, FT_ENCHANT_SEARCH, FT_REGIONS, SEE_INVISIBLE, TOTEM_TRACKER, TOTEM_BAR));
+        ALL.addAll(List.of(KILLSOUND, KILL_MESSAGE, HITSOUND, OPTIMIZER, HIT_RANGE, SLIPSTREAM, ARROW_TAGS));
+        ALL.addAll(List.of(FT_ITEMS, FT_EVENTS, FT_ENCHANT_SEARCH, FT_REGIONS, TOTEM_TRACKER, TOTEM_BAR));
         ALL.addAll(List.of(HIT_COLOR, HIT_BUBBLE, BODY_GLOW, HALO, CHINA_HAT, SELF_NAME, WORLD_PARTICLES));
         ALL.addAll(List.of(PETS, GLASS_HOTBAR, TRACERS, DEATH_MARKER));
         ALL.addAll(List.of(USE_PROGRESS, FALL_DAMAGE, GLINT, DEATH_ANIM, THIRD_PERSON, COLOR_GRADE, REPLAY));

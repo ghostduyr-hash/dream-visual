@@ -273,6 +273,10 @@ public final class DreamVisual implements ClientModInitializer {
                     Modules.KILLSOUND.onAttack(entity);
                 }
 
+                if (Modules.KILL_MESSAGE.enabled()) {
+                    Modules.KILL_MESSAGE.onAttack(entity);
+                }
+
                 if (Modules.HITSOUND.enabled()) {
                     Modules.HITSOUND.onAttack(entity);
                 }

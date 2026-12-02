@@ -2564,5 +2564,21 @@
   "Насыщенность": "Saturation",
   "Сочность": "Vibrance",
   "Температура": "Temperature",
-  "Найдено": "Found"
+  "Найдено": "Found",
+  "Поднимает FPS под твой компьютер: слабый, средний или мощный. Выключишь — всё вернётся как было.": "Raises FPS for your computer: weak, medium or strong. Switch it off and everything goes back.",
+  "Компьютер": "Computer",
+  "Слабый ПК": "Weak PC",
+  "Средний ПК": "Medium PC",
+  "Мощный ПК": "Strong PC",
+  "Выключить визуальные функции": "Switch visual functions off",
+  "Когда убиваешь игрока, пишет в чат твоё сообщение. {name} заменяется ником убитого.": "When you kill a player, writes your message to chat. {name} becomes the killed player's nick.",
+  "Сообщение": "Message",
+  "{name} — ник убитого, несколько через |": "{name} is the killed player, several split by |",
+  "Если их несколько": "When there are several",
+  "По очереди": "In turn",
+  "Случайно": "At random",
+  "Задержка": "Delay",
+  "Сдвиг вбок (offset X)": "Side (offset X)",
+  "Сдвиг вперёд (offset Y)": "Forward (offset Y)",
+  "Сдвиг вверх (offset Z)": "Up (offset Z)"
 }

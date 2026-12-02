@@ -44,6 +44,18 @@ public final class MeleeSkins extends Module {
 
     public final Setting.Num skinScale;
     public final Setting.Num fov;
+    /** Where the arm sits on screen, in the units of viewmodel_offset_x/y/z in CS, and its ready-made places. */
+    public final Setting.Mode viewPreset;
+
+    public final Setting.Num viewX;
+    public final Setting.Num viewY;
+    public final Setting.Num viewZ;
+    private String presetShown;
+    public static final String VIEW_OWN = "Свой";
+    /** CS viewmodel_presetpos: Desktop, Couch and Classic (offset x, y, z). */
+    private static final String[] VIEW_PRESETS = {"Desktop", "Couch", "Classic"};
+
+    private static final float[][] VIEW_OFFSETS = {{1.0F, 1.0F, -1.0F}, {0.0F, 0.0F, -1.5F}, {2.5F, 0.0F, -1.5F}};
     /** Gloves on the first-person arms: the kind and its colourway. */
     public final Setting.Mode gloves;
 
@@ -104,6 +116,15 @@ public final class MeleeSkins extends Module {
                 .showIf(this.firstPerson::on);
         this.fov = this.add(new Setting.Num("hand_fov", "FOV рук", 70.0, 40.0, 110.0, 1.0, "°"))
                 .showIf(this.firstPerson::on);
+        this.viewPreset = this.add(
+                        new Setting.Mode("view_preset", "Viewmodel", VIEW_OWN, VIEW_OWN, "Desktop", "Couch", "Classic"))
+                .showIf(this.firstPerson::on);
+        this.viewX = this.add(new Setting.Num("view_x", "Сдвиг вбок (offset X)", 0.0, -2.5, 2.5, 0.1, ""))
+                .showIf(this.firstPerson::on);
+        this.viewY = this.add(new Setting.Num("view_y", "Сдвиг вперёд (offset Y)", 0.0, -2.0, 2.0, 0.1, ""))
+                .showIf(this.firstPerson::on);
+        this.viewZ = this.add(new Setting.Num("view_z", "Сдвиг вверх (offset Z)", 0.0, -2.0, 2.0, 0.1, ""))
+                .showIf(this.firstPerson::on);
         this.gloves = this.add(new Setting.Mode("gloves", "Перчатки", Gloves.NONE, Gloves.KINDS))
                 .showIf(() -> false); // chosen in the wardrobe now (Гардероб → Перчатки)
         this.gloveColour = this.add(new Setting.Mode(
@@ -124,6 +145,45 @@ public final class MeleeSkins extends Module {
             }
         }
         return vanilla;
+    }
+
+    /**
+     * Picking a preset puts its offsets on the sliders; moving a slider afterwards makes the place your own again.
+     */
+    @Override
+    public void tick() {
+        super.tick();
+        String p = this.viewPreset.get();
+        if (!p.equals(this.presetShown)) {
+            this.presetShown = p;
+            for (int i = 0; i < VIEW_PRESETS.length; i++) {
+                if (VIEW_PRESETS[i].equals(p)) {
+                    this.viewX.set((double) VIEW_OFFSETS[i][0]);
+                    this.viewY.set((double) VIEW_OFFSETS[i][1]);
+                    this.viewZ.set((double) VIEW_OFFSETS[i][2]);
+                }
+            }
+            this.offsetsShown = this.offsets();
+        } else if (!p.equals(VIEW_OWN) && !this.offsets().equals(this.offsetsShown)) {
+            this.viewPreset.set(VIEW_OWN);
+            this.presetShown = VIEW_OWN;
+        }
+    }
+
+    private String offsetsShown = "";
+
+    private String offsets() {
+        return this.viewX.get() + "," + this.viewY.get() + "," + this.viewZ.get();
+    }
+
+    /**
+     * Moves the first-person arm by the viewmodel offsets: X to the side of the hand holding it, Y forward, Z up. One
+     * unit is about as far as in CS, where the arm is some thirty units long.
+     */
+    public void applyViewOffset(com.mojang.blaze3d.vertex.PoseStack pose, boolean leftHand) {
+        float k = 0.035F;
+        float x = this.viewX.f() * k, y = this.viewY.f() * k, z = this.viewZ.f() * k;
+        if (x != 0.0F || y != 0.0F || z != 0.0F) pose.translate(leftHand ? -x : x, z, -y);
     }
 
     /** The AWP and any other gun drawn in place of a bow; the bow itself still shoots as it always does. */

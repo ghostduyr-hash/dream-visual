@@ -256,6 +256,7 @@ public final class MeleeRenderer {
                 MeleeBuffer bones = primary ? this.primaryBones : this.secondaryBones;
                 pose.pushPose();
                 pose.translate(0.0F, equipProgress * -0.6F, 0.0F);
+                skins.applyViewOffset(pose, mirrored);
                 if (mirrored) {
                     pose.scale(-1.0F, 1.0F, 1.0F);
                 }

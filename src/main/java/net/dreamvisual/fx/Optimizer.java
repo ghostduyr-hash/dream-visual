@@ -44,12 +44,24 @@ import net.minecraft.client.PrioritizeChunkUpdates;
 import net.minecraft.server.level.ParticleStatus;
 
 public final class Optimizer extends Module {
-    public final Setting.Mode profile =
-            this.add(new Setting.Mode("profile", "Режим", "Максимум FPS", "Ультра", "Максимум FPS", "Баланс"));
+    public static final String WEAK = "Слабый ПК";
+    public static final String MEDIUM = "Средний ПК";
+    public static final String STRONG = "Мощный ПК";
+
+    // the three kinds of computer; the names before 1.18.2 still load
+    public final Setting.Mode profile = this.add(new Setting.Mode("profile", "Компьютер", MEDIUM, WEAK, MEDIUM, STRONG)
+            .alias("Ультра", WEAK)
+            .alias("Максимум FPS", WEAK)
+            .alias("Баланс", MEDIUM));
     public final Setting.Num distance =
-            this.add(new Setting.Num("distance", "Дальность прорисовки", 6.0, 2.0, 16.0, 1.0, " чанков"));
-    public final Setting.Bool particles = this.add(new Setting.Bool("particles", "Меньше частиц", true));
-    public final Setting.Bool effects = this.add(new Setting.Bool("effects", "Упростить эффекты Dream Visual", true));
+            this.add(new Setting.Num("distance", "Дальность прорисовки", 6.0, 2.0, 16.0, 1.0, " чанков")
+                    .showIf(this::notStrong));
+    public final Setting.Bool particles =
+            this.add(new Setting.Bool("particles", "Меньше частиц", true).showIf(this::notStrong));
+    public final Setting.Bool effects =
+            this.add(new Setting.Bool("effects", "Упростить эффекты Dream Visual", true).showIf(this::notStrong));
+    public final Setting.Bool strip = this.add(
+            new Setting.Bool("strip", "Выключить визуальные функции", false).showIf(() -> this.profile.is(WEAK)));
     public final Setting.Bool unlock = this.add(new Setting.Bool("unlock", "Снять ограничение FPS", true));
     private String applied;
     private static final String MODULES = "_modules";
@@ -58,14 +70,18 @@ public final class Optimizer extends Module {
         super(
                 "optimizer",
                 "Оптимайзер",
-                "Для слабых ПК: снижает настройки графики и упрощает тяжёлые эффекты, чтобы поднять FPS. Выключишь — всё вернётся как было.",
+                "Поднимает FPS под твой компьютер: слабый, средний или мощный. Выключишь — всё вернётся как было.",
                 Category.WORLD,
                 true);
     }
 
+    private boolean notStrong() {
+        return !this.profile.is(STRONG);
+    }
+
     public static boolean lowEffects() {
         Optimizer o = Modules.OPTIMIZER;
-        return o != null && o.enabled() && o.effects.on();
+        return o != null && o.enabled() && o.notStrong() && o.effects.on();
     }
 
     private static <T> Slot slot(final OptionInstance<T> o, final Function<String, T> parse) {
@@ -118,52 +134,44 @@ public final class Optimizer extends Module {
         return new File(Minecraft.getInstance().gameDirectory, "config/dream-optimizer.json");
     }
 
+    /**
+     * What each kind of computer gets. Weak: everything that costs, down to the bone. Medium: the heavy parts off, the
+     * look kept. Strong: the picture as it is, only the waste removed (chunk rebuilds that stall a frame, the FPS cap,
+     * the far simulation, fancy clouds). A setting is never raised above what the player had.
+     */
     private Map<String, String> wanted(Map<String, String> before) {
-        boolean ultra = this.ultra();
-        boolean max = ultra || this.profile.is("Максимум FPS");
+        boolean weak = this.profile.is(WEAK);
+        boolean strong = this.profile.is(STRONG);
         Map<String, String> w = new LinkedHashMap<>();
         int had = parse(before.get("renderDistance"), 12);
         int sim = parse(before.get("simulationDistance"), 12);
-        w.put(
-                "renderDistance",
-                String.valueOf(Math.max(
-                        2,
-                        Math.min(
-                                had,
-                                ultra
-                                        ? Math.min(this.distance.i(), 4)
-                                        : (max ? this.distance.i() : Math.max(this.distance.i(), 8))))));
-        w.put("simulationDistance", String.valueOf(Math.max(5, Math.min(sim, max ? 5 : 8))));
-        w.put("entityDistanceScaling", max ? "0.5" : "0.75");
-        w.put("cloudStatus", max ? "OFF" : "FAST");
-        if (this.particles.on() || ultra) {
-            w.put("particles", max ? "MINIMAL" : "DECREASED");
+        int blend = parse(before.get("biomeBlendRadius"), 2);
+        if (!strong) {
+            int dist = weak ? this.distance.i() : Math.max(this.distance.i(), 8);
+            w.put("renderDistance", String.valueOf(Math.max(2, Math.min(had, dist))));
         }
-
-        if (ultra) {
+        w.put("simulationDistance", String.valueOf(Math.max(5, Math.min(sim, weak ? 5 : strong ? 10 : 8))));
+        w.put("cloudStatus", weak ? "OFF" : "FAST");
+        w.put("prioritizeChunkUpdates", "NONE");
+        w.put("biomeBlendRadius", String.valueOf(Math.min(blend, weak ? 0 : strong ? 2 : 1)));
+        if (!strong) {
+            w.put("entityDistanceScaling", weak ? "0.5" : "0.75");
+            if (this.particles.on() || weak) w.put("particles", weak ? "MINIMAL" : "DECREASED");
+            w.put("entityShadows", "false");
+            w.put("improvedTransparency", "false");
+            w.put("cutoutLeaves", "true");
+            w.put("ambientOcclusion", weak ? "false" : "true");
+        }
+        if (weak) {
             w.put("mipmapLevels", "0");
-            w.put("bobView", "false");
-            w.put("screenEffectScale", "0.0");
-            w.put("fovEffectScale", "0.0");
-        }
-
-        w.put("entityShadows", "false");
-        w.put("ambientOcclusion", max ? "false" : "true");
-        w.put("biomeBlendRadius", max ? "0" : "1");
-        w.put("improvedTransparency", "false");
-        w.put("cutoutLeaves", "true");
-        if (max) {
             w.put("vignette", "false");
             w.put("chunkSectionFadeInTime", "0.0");
             w.put("menuBackgroundBlurriness", "0");
         }
-
-        w.put("prioritizeChunkUpdates", "NONE");
-        if (this.unlock.on() || ultra) {
+        if (this.unlock.on()) {
             w.put("enableVsync", "false");
             w.put("framerateLimit", "260");
         }
-
         return w;
     }
 
@@ -175,8 +183,9 @@ public final class Optimizer extends Module {
         }
     }
 
+    /** Weak computer with the visual functions switched off as well. */
     public boolean ultra() {
-        return this.profile.is("Ультра");
+        return this.profile.is(WEAK) && this.strip.on();
     }
 
     private static boolean visual(Module m) {
@@ -231,7 +240,8 @@ public final class Optimizer extends Module {
     }
 
     private String signature() {
-        return this.profile.get() + "|" + this.distance.i() + "|" + this.particles.on() + "|" + this.unlock.on();
+        return this.profile.get() + "|" + this.distance.i() + "|" + this.particles.on() + "|" + this.unlock.on() + "|"
+                + this.strip.on();
     }
 
     public void tick() {

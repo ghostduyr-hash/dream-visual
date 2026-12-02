@@ -259,9 +259,19 @@ public abstract class Setting<T> {
             return new JsonPrimitive(this.value);
         }
 
+        /** Old names of modes, so configs saved before a rename still load. */
+        private final Map<String, String> aliases = new HashMap<>();
+
+        public Mode alias(String old, String now) {
+            this.aliases.put(old, now);
+            return this;
+        }
+
         public void load(JsonElement e) {
-            if (e.isJsonPrimitive() && this.modes.contains(e.getAsString())) {
-                this.value = e.getAsString();
+            if (!e.isJsonPrimitive()) return;
+            String v = this.aliases.getOrDefault(e.getAsString(), e.getAsString());
+            if (this.modes.contains(v)) {
+                this.value = v;
             }
         }
     }

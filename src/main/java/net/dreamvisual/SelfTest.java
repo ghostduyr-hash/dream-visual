@@ -404,6 +404,59 @@ final class SelfTest {
         if (tick == 25) mc.setScreen(new net.dreamvisual.gui.dream.DreamPanel(null).at(3, 6));
         if (tick == 45) shot(mc, "g-wardrobe");
         if (tick == 50) mc.setScreen(null);
+        // -Ddream.selftest.killmsg=true: Kill Message for three kills, the messages in turn and one after a delay
+        if (Boolean.getBoolean("dream.selftest.killmsg")) {
+            var km = Modules.KILL_MESSAGE;
+            if (tick == 55) {
+                km.text.set("gg {name} | ez {name}");
+                km.setEnabled(true);
+                km.devKilled("Alpha");
+            }
+            if (tick == 85) km.devKilled("Bravo");
+            if (tick == 115) {
+                km.delay.set(1.0);
+                km.devKilled("Charlie");
+                LOG.info("selftest: killmsg queued with a delay");
+            }
+            if (tick == 170) {
+                km.setEnabled(false);
+                km.text.set("gg {name}");
+                km.delay.set(0.0);
+                LOG.info("selftest: killmsg done");
+                mc.stop();
+            }
+            return;
+        }
+        // -Ddream.selftest.viewmodel=true: the knife at the default place, then CS's three preset places
+        if (Boolean.getBoolean("dream.selftest.viewmodel")) {
+            String[] presets = {"Свой", "Desktop", "Couch", "Classic"};
+            for (int i = 0; i < presets.length; i++) {
+                if (tick == 60 + i * 30) mode(Modules.KNIVES, "view_preset", presets[i]);
+                if (tick == 80 + i * 30) {
+                    LOG.info(
+                            "selftest: viewmodel {}: x={} y={} z={}",
+                            presets[i],
+                            Modules.KNIVES.viewX.get(),
+                            Modules.KNIVES.viewY.get(),
+                            Modules.KNIVES.viewZ.get());
+                    shot(mc, "vm-" + i);
+                }
+            }
+            if (tick == 60 + presets.length * 30) { // a slider moved by hand makes the place your own again
+                num(Modules.KNIVES, "view_x", 0.5);
+            }
+            if (tick == 70 + presets.length * 30) {
+                LOG.info("selftest: viewmodel after a slider: {}", Modules.KNIVES.viewPreset.get());
+                mode(Modules.KNIVES, "view_preset", "Свой");
+                num(Modules.KNIVES, "view_x", 0.0);
+                num(Modules.KNIVES, "view_y", 0.0);
+                num(Modules.KNIVES, "view_z", 0.0);
+                num(Modules.KNIVES, "hand_fov", 70.0);
+                LOG.info("selftest: viewmodel done");
+                mc.stop();
+            }
+            return;
+        }
         String[][] steps = {
             {"Спортивные", "Классика"},
             {"Водительские", "Кофе"},
@@ -537,13 +590,21 @@ final class SelfTest {
      * -Ddream.selftest.perf.off=true every function is switched off first, for the baseline.
      */
     private static void perf(Minecraft mc) {
+        // a minimized window draws 10 frames a second: keep it open while measuring
+        long win = mc.getWindow().handle();
+        if (org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(win, org.lwjgl.glfw.GLFW.GLFW_ICONIFIED) == 1)
+            org.lwjgl.glfw.GLFW.glfwRestoreWindow(win);
         if (tick == 2) {
             mc.player.connection.sendCommand("time set 1000");
             mc.player.connection.sendCommand("gamerule doDaylightCycle false");
             if (Boolean.getBoolean("dream.selftest.perf.off"))
                 for (Module m : Modules.ALL) if (m != Modules.PREFS && m.enabled()) m.setEnabled(false);
         }
-        mc.player.setYRot(mc.player.getYRot() + 0.6F);
+        boolean opt = Boolean.getBoolean("dream.selftest.perf.opt");
+        int crowd = Integer.getInteger("dream.selftest.perf.crowd", 0);
+        if (crowd > 0) crowd(mc, crowd);
+        if (!opt && crowd == 0)
+            mc.player.setYRot(mc.player.getYRot() + 0.6F); // the optimizer kinds are compared on one view
         if (tick == 280) shot(mc, "perf-look");
         if (tick > 700) { // 35 s to settle (chunks, shaders), then the game's own frame counter, once a tick
             perfSum += mc.getFps();
@@ -554,6 +615,44 @@ final class SelfTest {
                     "selftest: perf {} fps (average of {} samples)",
                     String.format("%.1f", perfSum / (double) perfN),
                     perfN);
+        }
+        // -Ddream.selftest.perf.opt=true: the Optimizer off and in each of its three kinds, 8 s each, three times
+        // round, the camera still
+        if (opt && tick >= 600) {
+            String[] kinds = {
+                null,
+                net.dreamvisual.fx.Optimizer.WEAK,
+                net.dreamvisual.fx.Optimizer.MEDIUM,
+                net.dreamvisual.fx.Optimizer.STRONG
+            };
+            int step = (tick - 600) / 400, at = (tick - 600) % 400;
+            if (step < kinds.length * 2) {
+                String kind = kinds[step % kinds.length];
+                if (at == 0) {
+                    if (kind == null) Modules.OPTIMIZER.setEnabled(false);
+                    else {
+                        Modules.OPTIMIZER.profile.set(kind);
+                        Modules.OPTIMIZER.setEnabled(true);
+                    }
+                    perfSum = perfN = 0;
+                }
+                if (at >= 200) { // 10 s for the chunks to be rebuilt after a change, then 10 s measured
+                    perfSum += mc.getFps();
+                    perfN++;
+                }
+                if (at == 399)
+                    LOG.info(
+                            "selftest: optimizer {}: {} fps (distance {}, particles {})",
+                            kind == null ? "off" : kind,
+                            perfSum / Math.max(1, perfN),
+                            mc.options.renderDistance().get(),
+                            mc.options.particles().get());
+                return;
+            }
+            Modules.OPTIMIZER.setEnabled(false);
+            LOG.info("selftest: perf done");
+            mc.stop();
+            return;
         }
         // -Ddream.selftest.perf.ab=<id>: that function off and on in turn, 5 s each, four times
         String ab = System.getProperty("dream.selftest.perf.ab");
@@ -587,7 +686,9 @@ final class SelfTest {
                 && tick >= 400) { // starts after 20 s, when the chunks are in
             if (tick == 400) {
                 perfOn = new java.util.ArrayList<>();
-                for (Module m : Modules.ALL) if (m != Modules.PREFS && m.enabled()) perfOn.add(m);
+                // the optimizer changes the render distance, which reloads the world: not a cost to compare
+                for (Module m : Modules.ALL)
+                    if (m != Modules.PREFS && m != Modules.OPTIMIZER && m.enabled()) perfOn.add(m);
             }
             int step = (tick - 400) / 100, at = (tick - 400) % 100;
             if (step <= perfOn.size()) {
@@ -615,6 +716,64 @@ final class SelfTest {
         if (tick == 1400) {
             LOG.info("selftest: perf done");
             mc.stop();
+        }
+    }
+
+    private static final java.util.List<net.minecraft.client.player.RemotePlayer> CROWD = new java.util.ArrayList<>();
+
+    /**
+     * -Ddream.selftest.perf.crowd=N: N players around you, as on a busy server: in armour with swords, walking in
+     * circles, swinging, now and then hurt. They live only on this client.
+     */
+    private static void crowd(Minecraft mc, int n) {
+        var level = mc.level;
+        var me = mc.player;
+        if (tick == 20) {
+            for (int i = 0; i < n; i++) {
+                var p = new net.minecraft.client.player.RemotePlayer(
+                        level, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Crowd" + i));
+                p.setId(-9000 - i);
+                p.setItemSlot(
+                        net.minecraft.world.entity.EquipmentSlot.HEAD,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND_HELMET));
+                p.setItemSlot(
+                        net.minecraft.world.entity.EquipmentSlot.CHEST,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NETHERITE_CHESTPLATE));
+                p.setItemSlot(
+                        net.minecraft.world.entity.EquipmentSlot.LEGS,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND_LEGGINGS));
+                p.setItemSlot(
+                        net.minecraft.world.entity.EquipmentSlot.FEET,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND_BOOTS));
+                p.setItemSlot(
+                        net.minecraft.world.entity.EquipmentSlot.MAINHAND,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NETHERITE_SWORD));
+                p.setItemSlot(
+                        net.minecraft.world.entity.EquipmentSlot.OFFHAND,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.TOTEM_OF_UNDYING));
+                level.addEntity(p);
+                CROWD.add(p);
+            }
+            LOG.info("selftest: crowd of {} players", n);
+        }
+        if (tick < 20) return;
+        for (int i = 0; i < CROWD.size(); i++) {
+            var p = CROWD.get(i);
+            double r = 3.0 + (i % 5) * 2.2;
+            double a = i * 2.399 + tick * 0.02 * (i % 2 == 0 ? 1 : -1);
+            double x = me.getX() + Math.cos(a) * r, z = me.getZ() + Math.sin(a) * r;
+            int y = level.getHeight(
+                    net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(x), (int)
+                            Math.floor(z));
+            float yaw = (float) Math.toDegrees(a) + (i % 2 == 0 ? 0.0F : 180.0F);
+            p.moveOrInterpolateTo(new net.minecraft.world.phys.Vec3(x, y, z), yaw, 0.0F);
+            p.setYHeadRot(yaw);
+            if ((tick + i * 7) % 20 == 0) p.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+            if ((tick + i * 13) % 60 == 0) {
+                p.animateHurt(yaw);
+                p.setHealth(Math.max(2.0F, p.getHealth() - 3.0F));
+            }
+            if ((tick + i) % 200 == 0) p.setHealth(p.getMaxHealth());
         }
     }
 
@@ -1107,7 +1266,11 @@ final class SelfTest {
                     tick = 0;
                     return;
                 }
-                if (Boolean.getBoolean("dream.selftest.gloves") && mc.player != null && mc.screen == null) {
+                if ((Boolean.getBoolean("dream.selftest.gloves")
+                                || Boolean.getBoolean("dream.selftest.viewmodel")
+                                || Boolean.getBoolean("dream.selftest.killmsg"))
+                        && mc.player != null
+                        && mc.screen == null) {
                     phase = 44;
                     tick = 0;
                     return;

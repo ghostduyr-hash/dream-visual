@@ -935,34 +935,74 @@ public final class TargetEsp {
     }
 
     /** A lit sphere on the solid texture; faint stripes show it turning. */
+    /**
+     * A unit sphere of lat x lon faces, worked out once: the grid points ((lat + 1) x (lon + 1), x y z each) and each
+     * face's middle normal. Drawing one then is only multiplications; working the angles out anew every frame for every
+     * bulb of a garland took a quarter of the frame in a crowd.
+     */
+    private record UnitSphere(int lat, int lon, float[] points, float[] normals) {
+        static UnitSphere of(int lat, int lon) {
+            float half = (float) Math.PI / 2.0F;
+            float[] pts = new float[(lat + 1) * (lon + 1) * 3];
+            for (int i = 0; i <= lat; i++) {
+                float t = (float) Math.PI * i / lat - half;
+                for (int j = 0; j <= lon; j++) {
+                    float p = TAU * j / lon;
+                    int o = (i * (lon + 1) + j) * 3;
+                    pts[o] = cos(t) * cos(p);
+                    pts[o + 1] = sin(t);
+                    pts[o + 2] = cos(t) * sin(p);
+                }
+            }
+            float[] nrm = new float[lat * lon * 3];
+            for (int i = 0; i < lat; i++) {
+                float tm = (float) Math.PI * (i + 0.5F) / lat - half;
+                for (int j = 0; j < lon; j++) {
+                    float pm = TAU * (j + 0.5F) / lon;
+                    int o = (i * lon + j) * 3;
+                    nrm[o] = cos(tm) * cos(pm);
+                    nrm[o + 1] = sin(tm);
+                    nrm[o + 2] = cos(tm) * sin(pm);
+                }
+            }
+            return new UnitSphere(lat, lon, pts, nrm);
+        }
+    }
+
+    private static final UnitSphere SPHERE_FINE = UnitSphere.of(7, 12);
+    /** For the small ones (bulbs, beads): a few centimetres across, more faces would not show. */
+    private static final UnitSphere SPHERE_SMALL = UnitSphere.of(4, 6);
+
     private static void sphere(
             VertexConsumer vc, Matrix4f pose, float x, float y, float z, float r, int c, float spin) {
-        int lat = 7, lon = 12;
+        UnitSphere s = r < 0.06F ? SPHERE_SMALL : SPHERE_FINE;
+        int lon = s.lon();
+        float[] pts = s.points(), nrm = s.normals();
         Matrix4f m = new Matrix4f(pose).translate(x, y, z);
-        float half = (float) Math.PI / 2.0F;
-        for (int i = 0; i < lat; i++) {
-            float t0 = (float) Math.PI * i / lat - half, t1 = (float) Math.PI * (i + 1) / lat - half;
+        // turning by spin about the vertical: the same grid, its x and z rotated
+        float cs = spin == 0.0F ? 1.0F : cos(spin), sn = spin == 0.0F ? 0.0F : sin(spin);
+        for (int i = 0; i < s.lat(); i++) {
             for (int j = 0; j < lon; j++) {
-                float p0 = TAU * j / lon + spin, p1 = TAU * (j + 1) / lon + spin;
-                float tm = (t0 + t1) * 0.5F, pm = (p0 + p1) * 0.5F;
-                float nx = cos(tm) * cos(pm), ny = sin(tm), nz = cos(tm) * sin(pm);
+                int n = (i * lon + j) * 3;
+                float nx = nrm[n] * cs - nrm[n + 2] * sn, ny = nrm[n + 1], nz = nrm[n + 2] * cs + nrm[n] * sn;
                 float lit = 0.3F + 0.85F * Math.max(0.0F, nx * SUN.x + ny * SUN.y + nz * SUN.z);
                 int cc = shade(c, lit * (j % 2 == 0 ? 1.0F : 0.9F));
+                int a = (i * (lon + 1) + j) * 3, b = a + 3, d = a + (lon + 1) * 3, e = d + 3;
                 quad(
                         vc,
                         m,
-                        cos(t0) * cos(p0) * r,
-                        sin(t0) * r,
-                        cos(t0) * sin(p0) * r,
-                        cos(t0) * cos(p1) * r,
-                        sin(t0) * r,
-                        cos(t0) * sin(p1) * r,
-                        cos(t1) * cos(p1) * r,
-                        sin(t1) * r,
-                        cos(t1) * sin(p1) * r,
-                        cos(t1) * cos(p0) * r,
-                        sin(t1) * r,
-                        cos(t1) * sin(p0) * r,
+                        (pts[a] * cs - pts[a + 2] * sn) * r,
+                        pts[a + 1] * r,
+                        (pts[a + 2] * cs + pts[a] * sn) * r,
+                        (pts[b] * cs - pts[b + 2] * sn) * r,
+                        pts[b + 1] * r,
+                        (pts[b + 2] * cs + pts[b] * sn) * r,
+                        (pts[e] * cs - pts[e + 2] * sn) * r,
+                        pts[e + 1] * r,
+                        (pts[e + 2] * cs + pts[e] * sn) * r,
+                        (pts[d] * cs - pts[d + 2] * sn) * r,
+                        pts[d + 1] * r,
+                        (pts[d + 2] * cs + pts[d] * sn) * r,
                         cc);
             }
         }
