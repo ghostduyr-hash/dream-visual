@@ -129,6 +129,43 @@ final class SelfTest {
     private static void menuSteps(Minecraft mc) {
         menuTick++;
         // -Ddream.selftest.startup=true: how long the game takes to reach the main menu, then quit
+        // -Ddream.selftest.al=true: which OpenAL capture devices there are (for Replay's sound)
+        if (Boolean.getBoolean("dream.selftest.al")) {
+            LOG.info("selftest: al version {}", org.lwjgl.openal.AL10.alGetString(org.lwjgl.openal.AL10.AL_VERSION));
+            java.util.List<String> caps =
+                    org.lwjgl.openal.ALUtil.getStringList(0L, org.lwjgl.openal.ALC11.ALC_CAPTURE_DEVICE_SPECIFIER);
+            LOG.info("selftest: al capture devices {}", caps);
+            java.util.List<String> outs = org.lwjgl.openal.ALUtil.getStringList(
+                    0L, org.lwjgl.openal.EnumerateAllExt.ALC_ALL_DEVICES_SPECIFIER);
+            LOG.info("selftest: al playback devices {}", outs);
+            // can a playback device be opened for capture (loopback)?
+            String def = org.lwjgl.openal.ALC10.alcGetString(
+                    0L, org.lwjgl.openal.EnumerateAllExt.ALC_DEFAULT_ALL_DEVICES_SPECIFIER);
+            for (String name : new String[] {def, def == null ? null : def.replace("OpenAL Soft on ", "")}) {
+                if (name == null) continue;
+                long dev = org.lwjgl.openal.ALC11.alcCaptureOpenDevice(
+                        name, 48000, org.lwjgl.openal.AL10.AL_FORMAT_STEREO16, 48000);
+                LOG.info("selftest: al loopback '{}' opened={}", name, dev != 0L);
+                if (dev != 0L) {
+                    org.lwjgl.openal.ALC11.alcCaptureStart(dev);
+                    Modules.KILLSOUND.play(net.dreamvisual.fx.KillSound.ALL.get(0));
+                    try {
+                        Thread.sleep(800);
+                    } catch (InterruptedException ignored) {
+                    }
+                    int n = org.lwjgl.openal.ALC10.alcGetInteger(dev, org.lwjgl.openal.ALC11.ALC_CAPTURE_SAMPLES);
+                    short[] buf = new short[Math.max(2, n * 2)];
+                    org.lwjgl.openal.ALC11.alcCaptureSamples(dev, buf, n);
+                    long sum = 0;
+                    for (short v : buf) sum += Math.abs(v);
+                    LOG.info("selftest: al loopback samples={} level={}", n, sum / buf.length);
+                    org.lwjgl.openal.ALC11.alcCaptureStop(dev);
+                    org.lwjgl.openal.ALC11.alcCaptureCloseDevice(dev);
+                }
+            }
+            mc.stop();
+            return;
+        }
         // -Ddream.selftest.sounds=true: the own kill sounds are found, decoded and played as a streak
         if (Boolean.getBoolean("dream.selftest.sounds")) {
             if (menuTick == 1) {
@@ -464,6 +501,30 @@ final class SelfTest {
         if (tick == cam + 410) {
             mc.setScreen(null);
             LOG.info("selftest: visual done");
+            mc.stop();
+        }
+    }
+
+    /** Replay (-Ddream.selftest.replay=true): one minute recorded with the game's sound, then saved. */
+    private static void replay(Minecraft mc) {
+        if (tick == 2) {
+            mc.player.connection.sendCommand("time set 1000");
+            Modules.REPLAY.minutes.set(1.0);
+            Modules.REPLAY.fps.set("120");
+            Modules.REPLAY.sound.set("Только игра");
+            Modules.REPLAY.setEnabled(true);
+        }
+        mc.player.setYRot(mc.player.getYRot() + 1.0F);
+        if (tick % 60 == 30) Modules.KILLSOUND.play(net.dreamvisual.fx.KillSound.ALL.get(tick / 60 % 3));
+        if (tick > 400 && tick <= 1400) {
+            perfSum += mc.getFps();
+            perfN++;
+        }
+        if (tick == 1400) LOG.info("selftest: replay recording, {} fps", perfSum / Math.max(1, perfN));
+        if (tick == 1500) Modules.REPLAY.save();
+        if (tick == 1900) {
+            LOG.info("selftest: replay done");
+            Modules.REPLAY.setEnabled(false);
             mc.stop();
         }
     }
@@ -1027,6 +1088,11 @@ final class SelfTest {
                     tick = 0;
                     return;
                 }
+                if (Boolean.getBoolean("dream.selftest.replay") && mc.player != null && mc.screen == null) {
+                    phase = 49;
+                    tick = 0;
+                    return;
+                }
                 if (Boolean.getBoolean("dream.selftest.perf") && mc.player != null && mc.screen == null) {
                     phase = 48;
                     tick = 0;
@@ -1150,6 +1216,7 @@ final class SelfTest {
             case 46 -> sky(mc);
             case 47 -> menu(mc);
             case 48 -> perf(mc);
+            case 49 -> replay(mc);
             default -> {}
         }
     }

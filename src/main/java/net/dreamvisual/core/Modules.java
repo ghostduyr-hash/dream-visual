@@ -128,6 +128,7 @@ public final class Modules {
     public static final net.dreamvisual.fx.Extras2.FallDamage FALL_DAMAGE = new net.dreamvisual.fx.Extras2.FallDamage();
     public static final net.dreamvisual.fx.Glint GLINT = new net.dreamvisual.fx.Glint();
     public static final net.dreamvisual.fx.ThirdPerson THIRD_PERSON = new net.dreamvisual.fx.ThirdPerson();
+    public static final net.dreamvisual.helper.Replay REPLAY = new net.dreamvisual.helper.Replay();
     public static final net.dreamvisual.fx.Saturation COLOR_GRADE = new net.dreamvisual.fx.Saturation();
     public static final net.dreamvisual.fx.Markers.DeathMarker DEATH_MARKER =
             new net.dreamvisual.fx.Markers.DeathMarker();
@@ -401,7 +402,7 @@ public final class Modules {
                 List.of(FT_ITEMS, FT_EVENTS, FT_ENCHANT_SEARCH, FT_REGIONS, SEE_INVISIBLE, TOTEM_TRACKER, TOTEM_BAR));
         ALL.addAll(List.of(HIT_COLOR, HIT_BUBBLE, BODY_GLOW, HALO, CHINA_HAT, SELF_NAME, WORLD_PARTICLES));
         ALL.addAll(List.of(PETS, GLASS_HOTBAR, TRACERS, DEATH_MARKER));
-        ALL.addAll(List.of(USE_PROGRESS, FALL_DAMAGE, GLINT, DEATH_ANIM, THIRD_PERSON, COLOR_GRADE));
+        ALL.addAll(List.of(USE_PROGRESS, FALL_DAMAGE, GLINT, DEATH_ANIM, THIRD_PERSON, COLOR_GRADE, REPLAY));
         ALL.add(UI_ANIMATIONS);
         ALL.addAll(List.of(AUTO_RECONNECT, PICKUP_LOG, LOCK_SLOT, RW_HELPER, CHEST_SORTER));
         ALL.addAll(List.of(
