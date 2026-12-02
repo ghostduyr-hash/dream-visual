@@ -69,6 +69,13 @@ final class SelfTest {
     /** Before the world: removing an account by its x, and the main menu with an own background. */
     private static void menuSteps(Minecraft mc) {
         menuTick++;
+        // -Ddream.selftest.startup=true: how long the game takes to reach the main menu, then quit
+        if (Boolean.getBoolean("dream.selftest.startup")) {
+            long up = java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime();
+            LOG.info("selftest: startup to the main menu in {} ms", up);
+            mc.stop();
+            return;
+        }
         if (menuTick == 1) {
             title = mc.screen;
             net.dreamvisual.core.LocalAccounts.add("SelfTestNick");
@@ -379,6 +386,64 @@ final class SelfTest {
         if (tick == cam + 410) {
             mc.setScreen(null);
             LOG.info("selftest: visual done");
+            mc.stop();
+        }
+    }
+
+    /** Ambience sun rays and shader sky, and the Saturation looks (-Ddream.selftest.sky=true), one screenshot each. */
+    private static void sky(Minecraft mc) {
+        var c = mc.player.connection;
+        if (tick == 5) {
+            c.sendCommand("gamerule sendCommandFeedback false");
+            c.sendCommand("gamerule doDaylightCycle false");
+            c.sendCommand("weather clear");
+            c.sendCommand("time set 23600");
+            c.sendCommand("effect give @s resistance 1000 255 true");
+            // facing the morning sun, low in the east, through the trees
+            c.sendCommand("tp @s ~ ~ ~ -90 -12");
+            for (Module m : Modules.ALL)
+                if (m.enabled() && !(m instanceof net.dreamvisual.hud.HudModule)) m.setEnabled(false);
+            mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+            mc.options.hideGui = true;
+        }
+        String[] steps = {"plain", "rays", "sky", "sky-rays", "noon", "grade-vivid", "grade-film", "grade-bw"};
+        for (int i = 0; i < steps.length; i++) {
+            if (tick == 40 + i * 120) {
+                switch (steps[i]) {
+                    case "rays" -> {
+                        on("ambience");
+                        for (var s : Modules.AMBIENCE.settings)
+                            if (s instanceof net.dreamvisual.core.Setting.Bool b
+                                    && !s.key.equals("sun_rays")
+                                    && !s.key.equals("moon_rays")
+                                    && !s.key.equals("shader_clouds")) b.set(false);
+                        bool(Modules.AMBIENCE, "sun_rays", true);
+                        num(Modules.AMBIENCE, "rays_strength", 90);
+                    }
+                    case "sky" -> {
+                        bool(Modules.AMBIENCE, "sun_rays", false);
+                        bool(Modules.AMBIENCE, "shader_sky", true);
+                    }
+                    case "sky-rays" -> bool(Modules.AMBIENCE, "sun_rays", true);
+                    case "noon" -> {
+                        c.sendCommand("time set 4500");
+                        c.sendCommand("tp @s ~ ~ ~ -90 -35");
+                    }
+                    case "grade-vivid" -> {
+                        on("color_grade");
+                        mode(Modules.COLOR_GRADE, "look", "Сочный");
+                    }
+                    case "grade-film" -> mode(Modules.COLOR_GRADE, "look", "Кино");
+                    case "grade-bw" -> mode(Modules.COLOR_GRADE, "look", "Ч/Б");
+                    default -> {}
+                }
+            }
+            if (tick == 130 + i * 120) shot(mc, "s-" + i + "-" + steps[i]);
+        }
+        if (tick == 40 + steps.length * 120) {
+            mc.options.hideGui = false;
+            c.sendCommand("gamerule doDaylightCycle true");
+            LOG.info("selftest: sky done");
             mc.stop();
         }
     }
@@ -773,6 +838,11 @@ final class SelfTest {
                     tick = 0;
                     return;
                 }
+                if (Boolean.getBoolean("dream.selftest.sky") && mc.player != null && mc.screen == null) {
+                    phase = 46;
+                    tick = 0;
+                    return;
+                }
                 if (Boolean.getBoolean("dream.selftest.visual") && mc.player != null && mc.screen == null) {
                     phase = 45;
                     tick = 0;
@@ -878,6 +948,7 @@ final class SelfTest {
             case 43 -> aura(mc);
             case 44 -> gloves(mc);
             case 45 -> visual(mc);
+            case 46 -> sky(mc);
             default -> {}
         }
     }

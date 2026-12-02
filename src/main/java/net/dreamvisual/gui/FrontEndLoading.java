@@ -29,7 +29,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 
 public final class FrontEndLoading {
-    public static final float LEAVE_MS = 1500.0F;
+    public static final float LEAVE_MS = 700.0F;
     private static final float LAND_MS = 880.0F;
     private static long splashLeaving = -1L;
     private static long worldLeaving = -1L;
@@ -89,7 +89,7 @@ public final class FrontEndLoading {
 
     public static boolean splashReleased() {
         Minecraft mc = Minecraft.getInstance();
-        return mc.getOverlay() == null || splashMs() >= 880.0F;
+        return mc.getOverlay() == null || splashMs() >= 480.0F;
     }
 
     public static void world() {
@@ -103,7 +103,7 @@ public final class FrontEndLoading {
         } else if (worldPending) {
             return worldLeaving < 0L || since(worldLeaving) < 880.0F;
         } else {
-            return splashLeaving >= 0L && since(splashLeaving) < 880.0F;
+            return splashLeaving >= 0L && since(splashLeaving) < 480.0F;
         }
     }
 
@@ -161,8 +161,8 @@ public final class FrontEndLoading {
             }
 
             boolean out = leaving >= 0.0F;
-            float ui = out ? 1.0F - smooth(0.0F, 320.0F, leaving) : 1.0F;
-            float bg = out ? 1.0F - smooth(250.0F, 1050.0F, leaving) : 1.0F;
+            float ui = out ? 1.0F - smooth(0.0F, 200.0F, leaving) : 1.0F;
+            float bg = out ? 1.0F - smooth(120.0F, 620.0F, leaving) : 1.0F;
             if (out) {
                 progress = Math.max(progress, Math.min(1.0F, progress + leaving / 300.0F));
             }

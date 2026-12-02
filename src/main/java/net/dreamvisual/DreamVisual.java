@@ -305,6 +305,7 @@ public final class DreamVisual implements ClientModInitializer {
                 (ctx, state) -> !Modules.BLOCK.enabled() || !Modules.BLOCK.outline.on());
         WorldRenderEvents.END_MAIN.register(AmbienceWeather::render);
         WorldRenderEvents.END_MAIN.register(AmbienceWeather::potionWaves);
+        WorldRenderEvents.END_MAIN.register(AmbienceWeather::grade);
         WorldRenderEvents.END_MAIN.register(ArcChams::render);
         WorldRenderEvents.AFTER_ENTITIES.register((WorldRenderEvents.AfterEntities) (ctx) -> {
             try {

@@ -68,6 +68,15 @@ public final class Ambience extends Module {
     public final Setting.Num shadowLength;
     public final Setting.Mode shadowQuality;
     public final Setting.Bool shadowOcclusion;
+    public final Setting.Bool sunRays;
+    public final Setting.Num raysStrength;
+    public final Setting.Num raysLength;
+    public final Setting.Bool moonRays;
+    public final Setting.Bool shaderSky;
+    public final Setting.Num skyStrength;
+    public final Setting.Bool skyClouds;
+    public final Setting.Num cloudCover;
+    public final Setting.Num haze;
     public final Setting.Bool water;
     public final Setting.Num waterReflect;
     public final Setting.Num waterWaves;
@@ -148,6 +157,22 @@ public final class Ambience extends Module {
                 .showIf(this.shadows::on);
         this.shadowOcclusion = this.add(new Setting.Bool("shadow_ao", "Затенение в углах", true))
                 .showIf(this.shadows::on);
+        this.sunRays = this.add(new Setting.Bool("sun_rays", "Лучи от солнца", false));
+        this.raysStrength = this.add(new Setting.Num("rays_strength", "Сила лучей", 60.0, 5.0, 150.0, 5.0, "%"))
+                .showIf(this.sunRays::on);
+        this.raysLength = this.add(new Setting.Num("rays_length", "Длина лучей", 70.0, 20.0, 100.0, 5.0, "%"))
+                .showIf(this.sunRays::on);
+        this.moonRays =
+                this.add(new Setting.Bool("moon_rays", "Лучи от луны", true)).showIf(this.sunRays::on);
+        this.shaderSky = this.add(new Setting.Bool("shader_sky", "Небо как в шейдерах", false));
+        this.skyStrength = this.add(new Setting.Num("shader_sky_strength", "Сила неба", 100.0, 10.0, 100.0, 5.0, "%"))
+                .showIf(this.shaderSky::on);
+        this.skyClouds = this.add(new Setting.Bool("shader_clouds", "Облака шейдеров", true))
+                .showIf(this.shaderSky::on);
+        this.cloudCover = this.add(new Setting.Num("cloud_cover", "Облачность", 45.0, 5.0, 100.0, 5.0, "%"))
+                .showIf(() -> this.shaderSky.on() && this.skyClouds.on());
+        this.haze = this.add(new Setting.Num("haze", "Дымка вдали", 60.0, 0.0, 100.0, 5.0, "%"))
+                .showIf(this.shaderSky::on);
         this.water = this.add(new Setting.Bool("shader_water", "Вода как в шейдерах", false));
         this.waterReflect = this.add(new Setting.Num("water_reflect", "Отражения в воде", 85.0, 0.0, 100.0, 5.0, "%"))
                 .showIf(this.water::on);

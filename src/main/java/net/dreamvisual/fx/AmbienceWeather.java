@@ -97,7 +97,14 @@ public final class AmbienceWeather {
 
     public static void render(WorldRenderContext ctx) {
         Ambience a = Modules.AMBIENCE;
-        if (!broken && a.enabled() && (a.wet.on() || a.rain.on() || a.shadows.on() || a.water.on())) {
+        if (!broken
+                && a.enabled()
+                && (a.wet.on()
+                        || a.rain.on()
+                        || a.shadows.on()
+                        || a.water.on()
+                        || a.sunRays.on()
+                        || a.shaderSky.on())) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.level != null && mc.player != null) {
                 if (ThemeSky.viewProjection(VIEW_PROJ)) {
@@ -124,6 +131,11 @@ public final class AmbienceWeather {
                             GlStateManager._disableScissorTest();
                             FogType inside = camera.getFluidInCamera();
                             boolean sky = mc.level.dimensionType().hasSkyLight();
+                            boolean open = sky && inside != FogType.WATER && inside != FogType.LAVA;
+                            if (a.shaderSky.on() && open) {
+                                atmosphere(colour, depth, w, h, camera, pt, time, mc);
+                            }
+
                             if (a.shadows.on() && sky) {
                                 shadows(colour, depth, w, h, camera, pt, mc);
                             }
@@ -141,6 +153,10 @@ public final class AmbienceWeather {
                                     medium == FogType.WATER || medium == FogType.LAVA || medium == FogType.POWDER_SNOW;
                             if (a.rain.on() && !submerged) {
                                 rain(colour, depth, w, h, camera, time, mc);
+                            }
+
+                            if (a.sunRays.on() && open && !submerged) {
+                                rays(colour, depth, w, h, camera, pt, mc);
                             }
                         } finally {
                             st.restore();
@@ -239,8 +255,147 @@ public final class AmbienceWeather {
     private static double waterX = Double.NaN, waterZ, originX, originY, originZ;
     private static Object waterLevel;
 
+    /** The sun's angle in radians (the game keeps it in degrees). */
     private static float sunAngle(Camera camera, float pt) {
-        return (Float) camera.attributeProbe().getValue(EnvironmentAttributes.SUN_ANGLE, pt);
+        return (float) Math.toRadians((Float) camera.attributeProbe().getValue(EnvironmentAttributes.SUN_ANGLE, pt));
+    }
+
+    private static Vector3f moonDir(Camera camera, float pt) {
+        float a =
+                (float) Math.toRadians((Float) camera.attributeProbe().getValue(EnvironmentAttributes.MOON_ANGLE, pt));
+        return new Vector3f((float) -Math.sin(a), (float) Math.cos(a), 0.0F);
+    }
+
+    private static int atmoProg;
+    private static int raysProg;
+    private static int gradeProg;
+    private static boolean gradeBroken;
+
+    /** Toward the sun in world space: the game turns it round the x axis after a quarter turn round y. */
+    private static Vector3f sunDir(Camera camera, float pt) {
+        float sun = sunAngle(camera, pt);
+        return new Vector3f((float) -Math.sin(sun), (float) Math.cos(sun), 0.0F);
+    }
+
+    /** Ambience "Небо как в шейдерах": the scattering sky, clouds and the haze over far terrain. */
+    private static void atmosphere(
+            int colour, int depth, int w, int h, Camera camera, float pt, float time, Minecraft mc) {
+        Ambience a = Modules.AMBIENCE;
+        Vector3f sun = sunDir(camera, pt);
+        Vec3 cam = camera.position();
+        copy(colour, w, h);
+        target(colour, 0, w, h);
+        GlStateManager._disableDepthTest();
+        GlStateManager._depthMask(false);
+        GlStateManager._disableBlend();
+        GL20.glUseProgram(atmoProg);
+        matrix(atmoProg, "InvViewProj", INVERSE);
+        GL20.glUniform3f(loc(atmoProg, "SunDir"), sun.x, sun.y, sun.z);
+        GL20.glUniform3f(loc(atmoProg, "CamPos"), (float) cam.x, (float) cam.y, (float) cam.z);
+        GL20.glUniform1f(loc(atmoProg, "Strength"), a.skyStrength.f() / 100.0F);
+        GL20.glUniform1f(loc(atmoProg, "Clouds"), a.skyClouds.on() ? a.cloudCover.f() / 100.0F : 0.0F);
+        GL20.glUniform1f(loc(atmoProg, "Haze"), a.haze.f() / 100.0F);
+        GL20.glUniform1f(loc(atmoProg, "FarDist"), mc.options.getEffectiveRenderDistance() * 16.0F);
+        GL20.glUniform1f(loc(atmoProg, "Rain"), mc.level.getRainLevel(pt));
+        GL20.glUniform1f(loc(atmoProg, "Time"), time);
+        GL20.glUniform1i(loc(atmoProg, "Sampler0"), 0);
+        GL20.glUniform1i(loc(atmoProg, "Sampler1"), 1);
+        bind(0, temp, 9729);
+        bind(1, depth, 9728);
+        GL30.glBindVertexArray(screenVao);
+        GL11.glDrawArrays(4, 0, 3);
+    }
+
+    /** Ambience "Лучи от солнца": light shafts from the sun, or weaker and cooler from the moon at night. */
+    private static void rays(int colour, int depth, int w, int h, Camera camera, float pt, Minecraft mc) {
+        Ambience a = Modules.AMBIENCE;
+        Vector3f sun = sunDir(camera, pt);
+        boolean moon = sun.y < -0.05F;
+        if (moon && !a.moonRays.on()) return;
+        Vector3f d = moon ? moonDir(camera, pt) : sun;
+        // how high the light is: it fades in after rising and out before setting
+        float up = Math.max(0.0F, Math.min(1.0F, (d.y + 0.04F) / 0.18F));
+        float rain = mc.level.getRainLevel(pt);
+        float power = up * (1.0F - rain * 0.85F) * (moon ? 0.35F : 1.0F);
+        if (power < 0.01F) return;
+        org.joml.Vector4f clip =
+                VIEW_PROJ.transform(new org.joml.Vector4f(d.x * 1000.0F, d.y * 1000.0F, d.z * 1000.0F, 1.0F));
+        if (clip.w <= 0.0F) return;
+        float nx = clip.x / clip.w, ny = clip.y / clip.w;
+        float edge = Math.max(Math.abs(nx), Math.abs(ny));
+        float onScreen = 1.0F - Math.max(0.0F, Math.min(1.0F, (edge - 1.0F) / 0.7F));
+        float visible = power * onScreen;
+        if (visible < 0.01F) return;
+        float r, g, b;
+        if (moon) {
+            r = 0.55F;
+            g = 0.68F;
+            b = 1.0F;
+        } else {
+            // warm and low at sunrise and sunset, pale and high at noon
+            float k = Math.max(0.0F, Math.min(1.0F, d.y / 0.45F));
+            r = 1.0F;
+            g = 0.55F + 0.38F * k;
+            b = 0.25F + 0.6F * k;
+        }
+        copy(colour, w, h);
+        target(colour, 0, w, h);
+        GlStateManager._disableDepthTest();
+        GlStateManager._depthMask(false);
+        GlStateManager._disableBlend();
+        GL20.glUseProgram(raysProg);
+        GL20.glUniform2f(loc(raysProg, "SunUV"), nx * 0.5F + 0.5F, ny * 0.5F + 0.5F);
+        GL20.glUniform1f(loc(raysProg, "Visible"), visible);
+        GL20.glUniform1f(loc(raysProg, "Strength"), a.raysStrength.f() / 100.0F);
+        GL20.glUniform1f(loc(raysProg, "Length"), a.raysLength.f() / 100.0F);
+        GL20.glUniform1f(loc(raysProg, "Aspect"), (float) w / Math.max(1, h));
+        GL20.glUniform3f(loc(raysProg, "RayColour"), r, g, b);
+        GL20.glUniform1i(loc(raysProg, "Sampler0"), 0);
+        GL20.glUniform1i(loc(raysProg, "Sampler1"), 1);
+        bind(0, temp, 9729);
+        bind(1, depth, 9728);
+        GL30.glBindVertexArray(screenVao);
+        GL11.glDrawArrays(4, 0, 3);
+    }
+
+    /** Saturation: brightness, contrast, saturation, vibrance and temperature over the world (not the interface). */
+    public static void grade(WorldRenderContext ctx) {
+        Saturation s = Modules.COLOR_GRADE;
+        if (gradeBroken || !s.enabled() || s.neutral()) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        try {
+            RenderTarget main = mc.getMainRenderTarget();
+            int w = main.width, h = main.height;
+            int colour = id(main.getColorTextureView());
+            if (colour == 0) return;
+            init(w, h);
+            Snapshot st = new Snapshot();
+            try {
+                GlStateManager._disableCull();
+                GlStateManager._disableScissorTest();
+                copy(colour, w, h);
+                target(colour, 0, w, h);
+                GlStateManager._disableDepthTest();
+                GlStateManager._depthMask(false);
+                GlStateManager._disableBlend();
+                GL20.glUseProgram(gradeProg);
+                GL20.glUniform1f(loc(gradeProg, "Brightness"), s.brightness.f() / 100.0F);
+                GL20.glUniform1f(loc(gradeProg, "Contrast"), s.contrast.f() / 100.0F);
+                GL20.glUniform1f(loc(gradeProg, "Saturation"), s.saturation.f() / 100.0F);
+                GL20.glUniform1f(loc(gradeProg, "Vibrance"), s.vibrance.f() / 100.0F);
+                GL20.glUniform1f(loc(gradeProg, "Temperature"), s.temperature.f() / 100.0F);
+                GL20.glUniform1i(loc(gradeProg, "Sampler0"), 0);
+                bind(0, temp, 9729);
+                GL30.glBindVertexArray(screenVao);
+                GL11.glDrawArrays(4, 0, 3);
+            } finally {
+                st.restore();
+            }
+        } catch (Throwable t) {
+            gradeBroken = true;
+            System.err.println("[DreamVisual] Saturation off: " + t);
+        }
     }
 
     /** Sun shadows and corner shading over the frame, marched through its depth. */
@@ -566,6 +721,9 @@ public final class AmbienceWeather {
         if (wet == 0) {
             wet = program("screen.vert", "wet.frag");
             shadowProg = program("screen.vert", "shadows.frag");
+            atmoProg = program("screen.vert", "atmosphere.frag");
+            raysProg = program("screen.vert", "sun_rays.frag");
+            gradeProg = program("screen.vert", "grade.frag");
             waterProg = program("water.vert", "water.frag");
             waterVao = GL30.glGenVertexArrays();
             waterVbo = GL15.glGenBuffers();

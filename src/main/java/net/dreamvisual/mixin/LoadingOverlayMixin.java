@@ -107,7 +107,7 @@ public abstract class LoadingOverlayMixin {
                 this.fadeIn || this.fadeOutStart >= 0L,
                 true,
                 leaving);
-        if (leaving >= 1500.0F && this.minecraft.getOverlay() == (Object) this) {
+        if (leaving >= FrontEndLoading.LEAVE_MS && this.minecraft.getOverlay() == (Object) this) {
             FrontEndLoading.splashGone();
             this.minecraft.setOverlay((Overlay) null);
         }
