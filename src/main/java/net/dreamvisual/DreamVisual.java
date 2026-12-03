@@ -102,10 +102,16 @@ public final class DreamVisual implements ClientModInitializer {
         long tConfig = System.nanoTime();
         Config.load();
         LOGGER.info("Dream Visual: modules and config in {} ms", (System.nanoTime() - tConfig) / 1_000_000L);
-        // ZakoOpt is always on, whatever the Optimizer module says
-        OptimizerMod.set(true);
+        // ZakoOpt (a mod of the modpack now) never runs its crash-prone vertex ring
+        OptimizerMod.keepRingOff();
         net.dreamvisual.core.MemoryTrim.apply(); // unused heap goes back to Windows
-        ClientTickEvents.END_CLIENT_TICK.register(OptimizerMod::guard);
+        // once: what the old Optimizer function lowered goes back as the player had it
+        boolean[] restored = {false};
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            if (restored[0] || mc.options == null) return;
+            restored[0] = true;
+            net.dreamvisual.fx.LegacyOptimizer.restore(mc);
+        });
         ClientPlayConnectionEvents.JOIN.register((ClientPlayConnectionEvents.Join) (handler, sender, mc) -> {
             for (HudModule h : Modules.HUD) {
                 if (h instanceof DynamicIsland island) {

@@ -37,7 +37,6 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.OptionalInt;
 import net.dreamvisual.core.Modules;
-import net.dreamvisual.fx.Optimizer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -63,7 +62,7 @@ public final class Frost {
     private Frost() {}
 
     public static boolean on() {
-        return Modules.PREFS.blur.on() && !Optimizer.lowEffects() && !broken && Minecraft.getInstance().screen == null;
+        return Modules.PREFS.blur.on() && !broken && Minecraft.getInstance().screen == null;
     }
 
     public static boolean prepare() {

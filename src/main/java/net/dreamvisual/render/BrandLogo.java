@@ -32,6 +32,9 @@ public final class BrandLogo {
             Identifier.fromNamespaceAndPath("dreamvisual", "textures/gui/dream_mark.png");
     private static final Identifier GLINT =
             Identifier.fromNamespaceAndPath("dreamvisual", "textures/gui/dream_mark_glint.png");
+    /** The Merry Christmas logo: the glass D in a Santa hat, wrapped in green lights, on its snowy night. */
+    private static final Identifier XMAS = Identifier.fromNamespaceAndPath("dreamvisual", "textures/xmas/logo.png");
+
     private static final int TEX = 256;
     private static final long STARTED = System.nanoTime();
 
@@ -44,6 +47,10 @@ public final class BrandLogo {
     public static void mark(GuiGraphics g, int x, int y, int targetSize, float opacity) {
         if (opacity <= 0.0F) return;
         int alpha = Math.round(Math.min(1.0F, opacity) * 255.0F);
+        if (net.dreamvisual.fx.Christmas.on()) {
+            blit(g, XMAS, x, y, targetSize, Px.a(0xFFFFFF, alpha));
+            return;
+        }
         blit(g, MARK, x, y, targetSize, Px.a(Theme.accent(), alpha));
         blit(g, GLINT, x, y, targetSize, Px.a(0xFFFFFF, Math.round(alpha * 0.85F)));
     }

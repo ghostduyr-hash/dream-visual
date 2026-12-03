@@ -150,6 +150,7 @@ public final class ClickGui extends DreamScreen {
         float in = this.opened;
         int lift = Math.round((1.0F - in) * u(16));
         this.wy += lift;
+        if (net.dreamvisual.fx.Christmas.guiOn()) net.dreamvisual.gui.XmasDecor.snow(g, w, h, DreamUi.time(), in, 0.6F);
         Px.fade = in;
         int x = this.wx, y = this.wy, ww = this.ww, wh = this.wh, r = u(14);
         Px.shadow(g, x, y, ww, wh, u(32), 0x80000000);
@@ -181,6 +182,11 @@ public final class ClickGui extends DreamScreen {
                         : tr("ЛКМ — включить   ·   ПКМ — настройки   ·   тяни за заголовок");
         Px.text(g, hint, this.cx0, y + wh - u(24), Px.Weight.MEDIUM, u(10.5), Px.a(DreamUi.MUTED, 150));
         Px.outline(g, x, y, ww, wh, r, LINE);
+        if (net.dreamvisual.fx.Christmas.guiOn()) {
+            // snow on the window's top edge, a string of lights hanging under it
+            net.dreamvisual.gui.XmasDecor.cap(g, x + r / 2, y, ww - r, u(20), in);
+            net.dreamvisual.gui.XmasDecor.edgeLights(g, x + r, y + wh - u(2), ww - 2 * r, in);
+        }
         Px.fade = 1.0F;
     }
 

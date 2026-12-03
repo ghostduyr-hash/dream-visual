@@ -99,6 +99,7 @@ public final class DreamTitle extends DreamScreen {
         tw -= DreamUi.u(10);
         int lx = cx - tw / 2;
         int wx = lx;
+        boolean xmas = net.dreamvisual.fx.Christmas.menuOn();
         for (int i = 0; i < word.length(); i++) {
             String ch = word.substring(i, i + 1);
             Px.text(g, ch, lx, top, Px.Weight.BOLD, fs, Px.a(0xEDEDF2, Math.round(255 * in)));
@@ -107,9 +108,17 @@ public final class DreamTitle extends DreamScreen {
         int step = Math.max(3, DreamUi.u(4));
         for (int x = wx - 2; x < lx + 2; x += step) Px.rect(g, x, top - 2, 1, fs + 6, 0xFF04050A);
         for (int y = top - 2; y < top + fs + 4; y += step) Px.rect(g, wx - 2, y, lx - wx + 4, 1, 0xFF04050A);
+        if (xmas) { // snow lying on each letter, over the dot grid
+            for (int i = 0, sx = wx; i < word.length(); i++) {
+                int cw = Px.textWidth(word.substring(i, i + 1), Px.Weight.BOLD, fs);
+                net.dreamvisual.gui.XmasDecor.cap(g, sx, top + Math.round(fs * 0.12F), cw, DreamUi.u(18), in);
+                sx += cw + DreamUi.u(10);
+            }
+        }
         Px.textCenter(
                 g,
-                tr("визуальный клиент") + " · 1.21.11",
+                (net.dreamvisual.fx.Christmas.menuOn() ? tr("С Новым годом и Рождеством!") : tr("визуальный клиент"))
+                        + " · 1.21.11",
                 cx,
                 top + fs + DreamUi.u(10),
                 Px.Weight.MEDIUM,
@@ -183,6 +192,8 @@ public final class DreamTitle extends DreamScreen {
                 Px.Weight.MEDIUM,
                 fs,
                 Px.a(Px.mix(0xC9CAD2, 0xFFFFFF, hv), Math.round(255 * app)));
+        if (net.dreamvisual.fx.Christmas.menuOn())
+            net.dreamvisual.gui.XmasDecor.cap(g, x + r / 2, y, w - r, DreamUi.u(14), app);
         this.hit(id, x, y, w, h, () -> this.go(id));
     }
 }

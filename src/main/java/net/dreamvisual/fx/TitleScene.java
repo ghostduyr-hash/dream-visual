@@ -215,6 +215,49 @@ public final class TitleScene {
                 (float) Math.sin(a) * 0.42F);
     }
 
+    /**
+     * Merry Christmas: a Santa hat sitting on the top left of the letter, its tip falling to the left with a white
+     * pompom, and snow lying along the top of the letter's bowl.
+     */
+    private static void hat(Solid s, Matrix4f m) {
+        Solid.Look red = new Solid.Look(0xFFC8141E, 0.35F, 0.0F);
+        Solid.Look fur = new Solid.Look(0xFFF6F6F2, 0.05F, 0.0F);
+        Solid.Look snow = new Solid.Look(0xFFFFFFFF, 0.25F, 0.0F);
+        Quaternionf q = new Quaternionf();
+        float k = m.getScale(new Vector3f()).x;
+        // the cap: up from the brim, then flopping over to the left
+        Vector3f b = new Vector3f(-0.2F, 0.6F, 0), c = new Vector3f(-0.12F, 1.02F, 0);
+        Vector3f tip = new Vector3f(-0.58F, 0.78F, 0.02F);
+        int n = 40;
+        for (int i = 0; i <= n; i++) {
+            float f = i / (float) n;
+            Vector3f p = new Vector3f(b)
+                    .mul((1 - f) * (1 - f))
+                    .add(new Vector3f(c).mul(2 * (1 - f) * f))
+                    .add(new Vector3f(tip).mul(f * f));
+            float r = 0.21F * (1 - f) + 0.035F * f;
+            s.sphere(at(m, p), r * k, 8, 14, q, red);
+        }
+        // the white fur brim round its base
+        for (int i = 0; i < 26; i++) {
+            double a = Math.PI * 2 * i / 26;
+            Vector3f p = new Vector3f(
+                    -0.2F + (float) Math.cos(a) * 0.23F,
+                    0.54F + (float) Math.cos(a) * 0.04F,
+                    (float) Math.sin(a) * 0.2F);
+            s.sphere(at(m, p), 0.075F * k, 6, 10, q, fur);
+        }
+        s.sphere(at(m, tip.x - 0.03F, tip.y - 0.05F, tip.z), 0.1F * k, 8, 14, q, fur);
+        // snow along the top of the bowl
+        Random r = new Random(3);
+        for (int i = 0; i < 16; i++) {
+            float x = 0.02F + r.nextFloat() * 0.3F;
+            double a = Math.acos(Math.max(-1, Math.min(1, (x + 0.05F) / 0.38F)));
+            float y = (float) Math.sin(a) * (0.5F - 0.085F) + 0.07F;
+            s.sphere(at(m, x, y, (r.nextFloat() - 0.5F) * 0.1F), (0.04F + r.nextFloat() * 0.03F) * k, 5, 8, q, snow);
+        }
+    }
+
     private static void scene(Show.View v, float t) {
         int accent = Theme.accent() | 0xFF000000;
         // the logo alone, in the middle, floating
@@ -250,6 +293,7 @@ public final class TitleScene {
             Vector3f p = at(lm, bulb((i + 0.5F) / count));
             lights[i] = p;
         }
+        if (Christmas.on()) hat(bulbs, lm);
         bulbs.draw(v, true);
 
         Solid glass = new Solid();
@@ -262,8 +306,9 @@ public final class TitleScene {
             for (int i = 0; i < count; i++) {
                 float tw = 0.75F + 0.25F * (float) Math.sin(t * 3.1 + i * 1.7);
                 Vector3f p = lights[i];
-                Show.quad(e, v, p.x, p.y, p.z, 0.2F * tw, 0, Show.alpha(0xFFFFE7B8, 0.9F * tw));
-                Show.quad(e, v, p.x, p.y, p.z, 0.07F, 0, 0xFFFFFFFF);
+                int bc = Christmas.on() ? Christmas.bulb(i) : 0xFFFFE7B8;
+                Show.quad(e, v, p.x, p.y, p.z, 0.2F * tw, 0, Show.alpha(bc, 0.9F * tw));
+                Show.quad(e, v, p.x, p.y, p.z, 0.07F, 0, Christmas.on() ? Fx.lerp(bc, 0xFFFFFFFF, 0.6F) : 0xFFFFFFFF);
             }
             // motes of light drifting up off the palm
             Random r = new Random(7);

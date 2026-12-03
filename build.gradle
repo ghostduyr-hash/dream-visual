@@ -24,7 +24,7 @@ if (!(edition in ["full", "lite"])) throw new GradleException("edition must be f
 base { archivesName = edition == "lite" ? project.archives_base_name + "-lite" : project.archives_base_name }
 
 repositories {
-	// libs/optimizermod-*.jar: the optimiser mod, bundled jar-in-jar as it is
+	// libs/: whisper-jni, bundled jar-in-jar as it is
 	flatDir { dirs 'libs' }
 	mavenCentral()
 	exclusiveContent {
@@ -45,21 +45,19 @@ dependencies {
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 
-	// ImmediatelyFast, nested jar-in-jar: faster immediate-mode rendering (HUD, text, entities)
-	modImplementation "maven.modrinth:immediatelyfast:${project.immediatelyfast_version}"
-	include "maven.modrinth:immediatelyfast:${project.immediatelyfast_version}"
-	// performance mods, nested jar-in-jar so players get them with Dream Visual (all allow redistribution):
-	// Lithium (LGPL-3, game logic), FerriteCore (MIT, memory),
-	// BadOptimizations (MIT, render-loop overhead)
-	modImplementation "maven.modrinth:lithium:${project.lithium_version}"
-	include "maven.modrinth:lithium:${project.lithium_version}"
-	modImplementation "maven.modrinth:ferrite-core:${project.ferritecore_version}"
-	include "maven.modrinth:ferrite-core:${project.ferritecore_version}"
-	modImplementation "maven.modrinth:badoptimizations:${project.badoptimizations_version}"
-	include "maven.modrinth:badoptimizations:${project.badoptimizations_version}"
-	// ZakoOpt, the optimiser mod (LGPL-3, needs ImmediatelyFast); fx/OptimizerMod keeps it always on
-	modImplementation "local:optimizermod:1.0.3"
-	include "local:optimizermod:1.0.3"
+	// Performance mods, nested jar-in-jar so players get them inside Dream Visual. All of these allow redistribution:
+	// Sodium (PolyForm Shield: distribution allowed, Dream Visual does not compete with it), Lithium (LGPL-3),
+	// FerriteCore (MIT), ImmediatelyFast (LGPL-3), BadOptimizations (ISC), ZakoOpt (LGPL-3, needs ImmediatelyFast).
+	// If a player also has one of them in the mods folder, Fabric Loader keeps the newer copy.
+	// Entity Culling's licence (tr7zw Protective) does not allow redistribution: the launcher installs it as a mod of
+	// its own (launcher/src/main/game.js, SEPARATE_MODS). It is not in development runs: there it fails to start
+	// (its Transition library is missing from the dev classpath).
+	for (m in [["sodium", project.sodium_version], ["lithium", project.lithium_version],
+			["ferrite-core", project.ferritecore_version], ["immediatelyfast", project.immediatelyfast_version],
+			["badoptimizations", project.badoptimizations_version], ["zakoopt", project.zakoopt_version]]) {
+		modImplementation "maven.modrinth:${m[0]}:${m[1]}"
+		include "maven.modrinth:${m[0]}:${m[1]}"
+	}
 	// whisper-jni (Apache-2.0, libs/whisper-jni-1.7.1.jar), bundled jar-in-jar: World Lyrics recognises the words
 	// with Whisper when no lyrics are found; the native library for Windows ships inside it
 	implementation "local:whisper-jni:1.7.1"
@@ -70,8 +68,6 @@ dependencies {
 	// JLayer (LGPL-2.1), bundled jar-in-jar: decodes the players' own .mp3 kill sounds
 	implementation "javazoom:jlayer:1.0.1"
 	include "javazoom:jlayer:1.0.1"
-	// players run with Sodium (the launcher installs it): development runs do too; it is not put into our jar
-	modLocalRuntime "maven.modrinth:sodium:rkdTcxoT"
 
 	// emotes: animation engine nested into the jar so players need no separate install
 	modImplementation "com.zigythebird.playeranim:PlayerAnimationLibFabric:${project.pal_version}"

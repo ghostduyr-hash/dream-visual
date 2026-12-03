@@ -270,6 +270,11 @@ public final class DreamPanel extends DreamScreen {
         } else {
             this.modulesPage(g, x0, y, cw, bottom, dt);
         }
+        if (net.dreamvisual.fx.Christmas.guiOn()) {
+            // Merry Christmas: snow on the window's top edge, a string of lights hanging under it
+            net.dreamvisual.gui.XmasDecor.cap(g, wx + r / 2, wy, ww - r, DreamUi.u(24), 1.0F);
+            net.dreamvisual.gui.XmasDecor.edgeLights(g, wx + r, wy + wh - DreamUi.u(2), ww - 2 * r, 1.0F);
+        }
         Px.fade = k;
     }
 

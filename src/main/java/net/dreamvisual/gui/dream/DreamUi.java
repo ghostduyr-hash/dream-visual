@@ -88,6 +88,10 @@ public final class DreamUi {
 
     /** Deep space: near-black, a scatter of quiet stars, one faint light in the middle, darker edges. */
     public static void backdrop(GuiGraphics g, float intensity) {
+        if (net.dreamvisual.fx.Christmas.menuOn()) {
+            net.dreamvisual.gui.XmasDecor.backdrop(g, intensity);
+            return;
+        }
         int w = Px.width(), h = Px.height();
         Px.rect(g, 0, 0, w, h, 0xFF030407);
         Px.vgrad(g, 0, 0, w, h, 0xFF06080E, 0xFF020306);

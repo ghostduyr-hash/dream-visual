@@ -50,7 +50,10 @@ final class SelfTest {
     private SelfTest() {}
 
     static void register() {
-        if (!Boolean.getBoolean("dream.selftest") || !FabricLoader.getInstance().isDevelopmentEnvironment()) return;
+        // development runs only, unless dream.selftest.anywhere asks for it too (measuring a real modpack)
+        if (!Boolean.getBoolean("dream.selftest")
+                || !(FabricLoader.getInstance().isDevelopmentEnvironment()
+                        || Boolean.getBoolean("dream.selftest.anywhere"))) return;
         ClientTickEvents.END_CLIENT_TICK.register(SelfTest::step);
     }
 
@@ -177,6 +180,22 @@ final class SelfTest {
                 Modules.KILLSOUND.preview();
             }
             if (menuTick == 200) mc.stop();
+            return;
+        }
+        // -Ddream.selftest.xmas=true: the Merry Christmas look on the title, the Dream menu and the Click GUI
+        if (Boolean.getBoolean("dream.selftest.xmas")) {
+            if (menuTick == 1) {
+                title = mc.screen;
+                Modules.CHRISTMAS.setEnabled(true);
+                String l = System.getProperty("dream.selftest.xmas.lights");
+                if (l != null) Modules.CHRISTMAS.lights.set(l);
+            }
+            if (menuTick == 120) shot(mc, "xmas-title");
+            if (menuTick == 130) mc.setScreen(new net.dreamvisual.gui.dream.DreamPanel(title));
+            if (menuTick == 200) shot(mc, "xmas-panel");
+            if (menuTick == 210) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(title));
+            if (menuTick == 280) shot(mc, "xmas-click");
+            if (menuTick == 290) mc.stop();
             return;
         }
         // -Ddream.selftest.config=true: a config saved, everything reset, the config loaded: what came back wrong
@@ -600,11 +619,9 @@ final class SelfTest {
             if (Boolean.getBoolean("dream.selftest.perf.off"))
                 for (Module m : Modules.ALL) if (m != Modules.PREFS && m.enabled()) m.setEnabled(false);
         }
-        boolean opt = Boolean.getBoolean("dream.selftest.perf.opt");
         int crowd = Integer.getInteger("dream.selftest.perf.crowd", 0);
         if (crowd > 0) crowd(mc, crowd);
-        if (!opt && crowd == 0)
-            mc.player.setYRot(mc.player.getYRot() + 0.6F); // the optimizer kinds are compared on one view
+        if (crowd == 0) mc.player.setYRot(mc.player.getYRot() + 0.6F); // the optimizer kinds are compared on one view
         if (tick == 280) shot(mc, "perf-look");
         if (tick > 700) { // 35 s to settle (chunks, shaders), then the game's own frame counter, once a tick
             perfSum += mc.getFps();
@@ -615,44 +632,6 @@ final class SelfTest {
                     "selftest: perf {} fps (average of {} samples)",
                     String.format("%.1f", perfSum / (double) perfN),
                     perfN);
-        }
-        // -Ddream.selftest.perf.opt=true: the Optimizer off and in each of its three kinds, 8 s each, three times
-        // round, the camera still
-        if (opt && tick >= 600) {
-            String[] kinds = {
-                null,
-                net.dreamvisual.fx.Optimizer.WEAK,
-                net.dreamvisual.fx.Optimizer.MEDIUM,
-                net.dreamvisual.fx.Optimizer.STRONG
-            };
-            int step = (tick - 600) / 400, at = (tick - 600) % 400;
-            if (step < kinds.length * 2) {
-                String kind = kinds[step % kinds.length];
-                if (at == 0) {
-                    if (kind == null) Modules.OPTIMIZER.setEnabled(false);
-                    else {
-                        Modules.OPTIMIZER.profile.set(kind);
-                        Modules.OPTIMIZER.setEnabled(true);
-                    }
-                    perfSum = perfN = 0;
-                }
-                if (at >= 200) { // 10 s for the chunks to be rebuilt after a change, then 10 s measured
-                    perfSum += mc.getFps();
-                    perfN++;
-                }
-                if (at == 399)
-                    LOG.info(
-                            "selftest: optimizer {}: {} fps (distance {}, particles {})",
-                            kind == null ? "off" : kind,
-                            perfSum / Math.max(1, perfN),
-                            mc.options.renderDistance().get(),
-                            mc.options.particles().get());
-                return;
-            }
-            Modules.OPTIMIZER.setEnabled(false);
-            LOG.info("selftest: perf done");
-            mc.stop();
-            return;
         }
         // -Ddream.selftest.perf.ab=<id>: that function off and on in turn, 5 s each, four times
         String ab = System.getProperty("dream.selftest.perf.ab");
@@ -686,9 +665,7 @@ final class SelfTest {
                 && tick >= 400) { // starts after 20 s, when the chunks are in
             if (tick == 400) {
                 perfOn = new java.util.ArrayList<>();
-                // the optimizer changes the render distance, which reloads the world: not a cost to compare
-                for (Module m : Modules.ALL)
-                    if (m != Modules.PREFS && m != Modules.OPTIMIZER && m.enabled()) perfOn.add(m);
+                for (Module m : Modules.ALL) if (m != Modules.PREFS && m.enabled()) perfOn.add(m);
             }
             int step = (tick - 400) / 100, at = (tick - 400) % 100;
             if (step <= perfOn.size()) {

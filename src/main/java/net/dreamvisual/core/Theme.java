@@ -325,10 +325,12 @@ public final class Theme {
     }
 
     public static int accent() {
+        if (net.dreamvisual.fx.Christmas.coloursOn()) return 0xFF34E35A;
         return p().a();
     }
 
     public static int accent2() {
+        if (net.dreamvisual.fx.Christmas.coloursOn()) return 0xFFE5394A;
         return p().b();
     }
 

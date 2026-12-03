@@ -19,39 +19,38 @@
 package net.dreamvisual.fx;
 
 import java.lang.reflect.Field;
-import net.minecraft.client.Minecraft;
 
-/** The bundled optimiser mod (ZakoOpt, libs/optimizermod, nested in our jar): switched on at start-up and always kept on. */
+/**
+ * ZakoOpt is a mod of its own in the modpack now, set up by the player in Sodium's video settings. One of its switches
+ * stays off whatever is chosen: the persistent vertex ring keeps growing in heavy frames and, once memory runs short,
+ * the driver fails to map it and the game crashes (seen on a GTX 1650 with 8 GB RAM).
+ */
 public final class OptimizerMod {
     private OptimizerMod() {}
 
-    private static final String SCREEN = "zako.opt.ZakoOptScreen";
-    private static Boolean state;
+    private static final String[] RING = {"immediateRing", "immediateRingForce", "ringZeroCopy"};
 
-    public static void set(boolean on) {
-        if (state != null && state == on) return;
-        state = on;
+    public static void keepRingOff() {
         try {
             Class<?> config = Class.forName("zako.opt.ZakoOptConfig");
             Object values = config.getField("values").get(null);
-            Object defaults = values.getClass().getDeclaredConstructor().newInstance();
-            for (Field f : values.getClass().getFields()) {
-                if (f.getType() != boolean.class) continue;
-                String name = f.getName();
-                // the persistent vertex ring keeps growing in heavy frames and, once memory runs short, the driver
-                // fails to map it and the game crashes (seen on a GTX 1650 with 8 GB RAM): it stays off
-                boolean ring = name.equals("immediateRing")
-                        || name.equals("immediateRingForce")
-                        || name.equals("ringZeroCopy");
-                f.setBoolean(values, on && !name.equals("updateCheck") && !ring && f.getBoolean(defaults));
+            boolean changed = false;
+            for (String name : RING) {
+                try {
+                    Field f = values.getClass().getField(name);
+                    if (f.getType() == boolean.class && f.getBoolean(values)) {
+                        f.setBoolean(values, false);
+                        changed = true;
+                    }
+                } catch (NoSuchFieldException ignored) {
+                }
             }
-            config.getMethod("refresh").invoke(null);
-            config.getMethod("save").invoke(null);
+            if (changed) {
+                config.getMethod("refresh").invoke(null);
+                config.getMethod("save").invoke(null);
+            }
         } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+            // ZakoOpt not installed, or a version that keeps its settings elsewhere
         }
-    }
-
-    public static void guard(Minecraft mc) {
-        if (mc.screen != null && SCREEN.equals(mc.screen.getClass().getName())) mc.setScreen(null);
     }
 }

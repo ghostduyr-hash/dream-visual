@@ -35,7 +35,6 @@
     "LockSlotMixin",
     "LockSlotDropMixin",
     "SoundEngineMixin",
-    "OptimizerModOptionsMixin",
     "FogRendererMixin",
     "SkyRendererMixin",
     "ModelPartAccess",
