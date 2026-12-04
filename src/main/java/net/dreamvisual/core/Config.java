@@ -362,8 +362,10 @@ public final class Config {
 
     private static void firstStart() {
         for (Module m : Modules.ALL) {
-            m.initial(m instanceof DynamicIsland);
+            m.initial(m == Modules.OPTIMIZER || m instanceof DynamicIsland);
         }
+
+        Modules.OPTIMIZER.profile.set(net.dreamvisual.fx.Optimizer.WEAK);
     }
 
     public static void save() {

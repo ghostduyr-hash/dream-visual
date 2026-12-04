@@ -4,6 +4,8 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "AspectRatioMixin",
+    "FrameSyncMixin",
+    "FrameSyncLoopMixin",
     "MotionBlurMixin",
     "CameraMixin",
     "GlintMixin",
@@ -35,6 +37,7 @@
     "LockSlotMixin",
     "LockSlotDropMixin",
     "SoundEngineMixin",
+    "OptimizerModOptionsMixin",
     "FogRendererMixin",
     "SkyRendererMixin",
     "ModelPartAccess",

@@ -618,6 +618,34 @@ final class SelfTest {
             mc.player.connection.sendCommand("gamerule doDaylightCycle false");
             if (Boolean.getBoolean("dream.selftest.perf.off"))
                 for (Module m : Modules.ALL) if (m != Modules.PREFS && m.enabled()) m.setEnabled(false);
+            // -Ddream.selftest.perf.sync=on|off: Frame Sync on or off for the measurement
+            String sync = System.getProperty("dream.selftest.perf.sync");
+            if (sync != null) Modules.FRAME_SYNC.setEnabled(sync.equals("on"));
+            // -Ddream.selftest.perf.opt=off|Слабый ПК|...: the Optimizer off, or on with that computer
+            String opt = System.getProperty("dream.selftest.perf.opt");
+            if (opt != null) {
+                if (opt.equals("off")) Modules.OPTIMIZER.setEnabled(false);
+                else {
+                    Modules.OPTIMIZER.profile.set(
+                            switch (opt) {
+                                case "weak" -> net.dreamvisual.fx.Optimizer.WEAK;
+                                case "strong" -> net.dreamvisual.fx.Optimizer.STRONG;
+                                default -> net.dreamvisual.fx.Optimizer.MEDIUM;
+                            });
+                    Modules.OPTIMIZER.setEnabled(false);
+                    Modules.OPTIMIZER.setEnabled(true);
+                }
+                LOG.info(
+                        "selftest: optimizer {} ({}), render distance {}",
+                        Modules.OPTIMIZER.enabled() ? "on" : "off",
+                        Modules.OPTIMIZER.profile.get(),
+                        mc.options.renderDistance().get());
+            }
+            LOG.info(
+                    "selftest: frame sync {} at {} fps, monitor {} Hz",
+                    Modules.FRAME_SYNC.enabled() ? "on" : "off",
+                    net.dreamvisual.fx.FrameSync.target(),
+                    mc.getWindow().getRefreshRate());
         }
         int crowd = Integer.getInteger("dream.selftest.perf.crowd", 0);
         if (crowd > 0) crowd(mc, crowd);

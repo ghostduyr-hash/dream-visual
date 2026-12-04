@@ -23,16 +23,19 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Which edition this jar was built as: {@code ./gradlew build -Pedition=lite} writes "lite" into
- * dreamvisual-edition.txt, the regular build writes "full". The lite edition has no Utilities section: those
- * modules are hidden and never run, everything else is the same.
+ * dreamvisual-edition.txt, {@code -Pedition=lunar} writes "lunar", the regular build writes "full". The lite edition
+ * has no Utilities section: those modules are hidden and never run. The Lunar Client one has every function but carries
+ * no performance mods of its own (Lunar brings them).
  */
 public final class Edition {
     private Edition() {}
 
-    public static final boolean LITE = "lite".equals(read());
+    private static final String NAME = read();
+    public static final boolean LITE = "lite".equals(NAME);
+    public static final boolean LUNAR = "lunar".equals(NAME);
 
     public static String name() {
-        return LITE ? "lite" : "full";
+        return LITE ? "lite" : LUNAR ? "lunar" : "full";
     }
 
     private static String read() {

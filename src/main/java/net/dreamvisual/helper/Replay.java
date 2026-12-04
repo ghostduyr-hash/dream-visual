@@ -82,6 +82,9 @@ public final class Replay extends Module {
     private String running = "";
     private String encoder; // the first one that works here, found once
     private boolean probing, saving, warned;
+    /** When a failed FFmpeg download is tried again (0: not waiting). */
+    private volatile long retryAt;
+
     private int checkIn;
     private long startedAt;
     private final ArrayDeque<String> log = new ArrayDeque<>();
@@ -224,11 +227,31 @@ public final class Replay extends Module {
                 this.warned = true;
                 // started by the launcher: it fetches FFmpeg in the background now, and recording starts by itself
                 boolean coming = System.getProperty("dreamvisual.ffmpeg") != null;
-                Toasts.setting(
-                        coming
-                                ? Lang.tr("Повтор: лаунчер скачивает FFmpeg, запись начнётся сама")
-                                : Lang.tr("Повтор: нужен FFmpeg — запусти игру через лаунчер Dream Visual"),
-                        coming);
+                if (!coming && FfmpegFetch.target() != null) {
+                    // another launcher (Lunar Client, say): the mod fetches it itself, once
+                    Toasts.setting(Lang.tr("Повтор: скачиваю FFmpeg (около 100 МБ), запись начнётся сама"), true);
+                    CompletableFuture.runAsync(() -> {
+                        try {
+                            FfmpegFetch.fetch();
+                        } catch (Exception e) {
+                            System.err.println("[DreamVisual] FFmpeg download failed: " + e);
+                            Minecraft.getInstance()
+                                    .execute(() -> Toasts.setting(
+                                            Lang.tr("Повтор: не удалось скачать FFmpeg — проверь интернет"), false));
+                            // try again a minute later
+                            this.retryAt = System.currentTimeMillis() + 60_000L;
+                        }
+                    });
+                } else {
+                    Toasts.setting(
+                            coming
+                                    ? Lang.tr("Повтор: лаунчер скачивает FFmpeg, запись начнётся сама")
+                                    : Lang.tr("Повтор: нужен FFmpeg — запусти игру через лаунчер Dream Visual"),
+                            coming);
+                }
+            } else if (this.retryAt > 0 && System.currentTimeMillis() > this.retryAt) {
+                this.retryAt = 0;
+                this.warned = false;
             }
             return;
         }

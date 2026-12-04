@@ -102,15 +102,13 @@ public final class DreamVisual implements ClientModInitializer {
         long tConfig = System.nanoTime();
         Config.load();
         LOGGER.info("Dream Visual: modules and config in {} ms", (System.nanoTime() - tConfig) / 1_000_000L);
-        // ZakoOpt (a mod of the modpack now) never runs its crash-prone vertex ring
-        OptimizerMod.keepRingOff();
+        // ZakoOpt is always on, whatever the Optimizer module says
+        OptimizerMod.set(true);
+        net.dreamvisual.fx.Optimizer.startup();
+        ClientTickEvents.END_CLIENT_TICK.register(OptimizerMod::guard);
         net.dreamvisual.core.MemoryTrim.apply(); // unused heap goes back to Windows
-        // once: what the old Optimizer function lowered goes back as the player had it
-        boolean[] restored = {false};
-        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-            if (restored[0] || mc.options == null) return;
-            restored[0] = true;
-            net.dreamvisual.fx.LegacyOptimizer.restore(mc);
+        ClientPlayConnectionEvents.JOIN.register((ClientPlayConnectionEvents.Join) (handler, sender, mc) -> {
+            net.dreamvisual.core.Lunar.warnWrongJar();
         });
         ClientPlayConnectionEvents.JOIN.register((ClientPlayConnectionEvents.Join) (handler, sender, mc) -> {
             for (HudModule h : Modules.HUD) {
@@ -131,7 +129,8 @@ public final class DreamVisual implements ClientModInitializer {
             Music.close();
         });
         KeyMapping.Category cat = Category.register(Identifier.fromNamespaceAndPath("dreamvisual", "main"));
-        menuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.dreamvisual.menu", Type.KEYSYM, 344, cat));
+        menuKey = KeyBindingHelper.registerKeyBinding(
+                new KeyMapping("key.dreamvisual.menu", Type.KEYSYM, net.dreamvisual.core.Lunar.menuKey(), cat));
         inspectKey =
                 KeyBindingHelper.registerKeyBinding(new KeyMapping("key.dreamvisual.inspect", Type.KEYSYM, 71, cat));
         markKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.dreamvisual.mark", Type.KEYSYM, 78, cat));

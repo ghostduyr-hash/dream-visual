@@ -52,6 +52,7 @@ import net.dreamvisual.fx.LowFire;
 import net.dreamvisual.fx.MaceFx;
 import net.dreamvisual.fx.MotionBlur;
 import net.dreamvisual.fx.NoRender;
+import net.dreamvisual.fx.Optimizer;
 import net.dreamvisual.fx.Outline;
 import net.dreamvisual.fx.Paint;
 import net.dreamvisual.fx.PlayerTrail;
@@ -197,7 +198,9 @@ public final class Modules {
     public static final KillSound KILLSOUND;
     public static final net.dreamvisual.fx.KillMessage KILL_MESSAGE = new net.dreamvisual.fx.KillMessage();
     public static final net.dreamvisual.fx.Christmas CHRISTMAS = new net.dreamvisual.fx.Christmas();
+    public static final net.dreamvisual.fx.FrameSync FRAME_SYNC = new net.dreamvisual.fx.FrameSync();
     public static final HitSound HITSOUND;
+    public static final Optimizer OPTIMIZER;
     public static final Notify.Prefs NOTIFY;
     public static final ShulkerPreview SHULKER;
     public static final net.dreamvisual.helper.Screenshots SCREENSHOTS;
@@ -250,6 +253,7 @@ public final class Modules {
     private Modules() {}
 
     public static Category section(Module m) {
+        if (Edition.LITE && m == OPTIMIZER) return m.category.section();
         return UTILITIES.contains(m.id) ? Category.UTILITY : m.category.section();
     }
 
@@ -319,6 +323,7 @@ public final class Modules {
                 "hat");
         KILLSOUND = new KillSound();
         HITSOUND = new HitSound();
+        OPTIMIZER = new Optimizer();
         NOTIFY = new Notify.Prefs();
         SHULKER = new ShulkerPreview();
         SCREENSHOTS = new net.dreamvisual.helper.Screenshots();
@@ -394,10 +399,10 @@ public final class Modules {
                 BACKPACKS,
                 HEADWEAR,
                 EMOTES));
-        ALL.addAll(List.of(KILLSOUND, KILL_MESSAGE, HITSOUND, HIT_RANGE, SLIPSTREAM, ARROW_TAGS));
+        ALL.addAll(List.of(KILLSOUND, KILL_MESSAGE, HITSOUND, OPTIMIZER, HIT_RANGE, SLIPSTREAM, ARROW_TAGS));
         ALL.addAll(List.of(FT_ITEMS, FT_EVENTS, FT_ENCHANT_SEARCH, FT_REGIONS, TOTEM_TRACKER, TOTEM_BAR));
         ALL.addAll(List.of(HIT_COLOR, HIT_BUBBLE, BODY_GLOW, HALO, CHINA_HAT, SELF_NAME, WORLD_PARTICLES));
-        ALL.addAll(List.of(CHRISTMAS, PETS, GLASS_HOTBAR, TRACERS, DEATH_MARKER));
+        ALL.addAll(List.of(CHRISTMAS, FRAME_SYNC, PETS, GLASS_HOTBAR, TRACERS, DEATH_MARKER));
         ALL.addAll(List.of(USE_PROGRESS, FALL_DAMAGE, GLINT, DEATH_ANIM, THIRD_PERSON, COLOR_GRADE, REPLAY));
         ALL.add(UI_ANIMATIONS);
         ALL.addAll(List.of(AUTO_RECONNECT, PICKUP_LOG, LOCK_SLOT, RW_HELPER, CHEST_SORTER));
@@ -507,12 +512,12 @@ public final class Modules {
             st.markDefault();
         }
 
-        UTILITIES = Set.of("zoom", "auto_sprint", "item_scroller", "click_pearl", "combohelper");
+        UTILITIES = Set.of("optimizer", "zoom", "auto_sprint", "item_scroller", "click_pearl", "combohelper");
 
         // the lite edition: no Utilities section. The optimizer stays, back in World where it comes from.
         if (Edition.LITE) {
             for (Module m : ALL) {
-                if (section(m) == Category.UTILITY) m.stripped = true;
+                if (m != OPTIMIZER && section(m) == Category.UTILITY) m.stripped = true;
             }
         }
     }

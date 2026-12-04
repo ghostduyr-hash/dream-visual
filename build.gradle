@@ -16,15 +16,17 @@ spotless {
 
 version = project.version
 group = project.group
-// Two editions from one source: `./gradlew build` is the full one, `./gradlew build -Pedition=lite` the lite one
-// without the Utilities section (net.dreamvisual.core.Edition). The lite jar is named dreamvisual-lite-<version>.jar,
-// which the launcher auto-update never mistakes for the full dreamvisual-<version>.jar.
+// Three editions from one source: `./gradlew build` is the full one, `./gradlew build -Pedition=lite` the lite one
+// without the Utilities section (net.dreamvisual.core.Edition), `-Pedition=lunar` the one for Lunar Client: everything
+// of the full one but no nested performance mods, since Lunar brings its own Sodium and the rest. The jars are named
+// dreamvisual-lite-<version>.jar and dreamvisual-lunar-<version>.jar, which the launcher auto-update never mistakes
+// for the full dreamvisual-<version>.jar.
 def edition = (project.findProperty("edition") ?: "full").toString()
-if (!(edition in ["full", "lite"])) throw new GradleException("edition must be full or lite, not " + edition)
-base { archivesName = edition == "lite" ? project.archives_base_name + "-lite" : project.archives_base_name }
+if (!(edition in ["full", "lite", "lunar"])) throw new GradleException("edition must be full, lite or lunar, not " + edition)
+base { archivesName = edition == "full" ? project.archives_base_name : project.archives_base_name + "-" + edition }
 
 repositories {
-	// libs/: whisper-jni, bundled jar-in-jar as it is
+	// libs/: whisper-jni and ZakoOpt 1.0.3 (optimizermod), bundled jar-in-jar as they are
 	flatDir { dirs 'libs' }
 	mavenCentral()
 	exclusiveContent {
@@ -54,10 +56,15 @@ dependencies {
 	// (its Transition library is missing from the dev classpath).
 	for (m in [["sodium", project.sodium_version], ["lithium", project.lithium_version],
 			["ferrite-core", project.ferritecore_version], ["immediatelyfast", project.immediatelyfast_version],
-			["badoptimizations", project.badoptimizations_version], ["zakoopt", project.zakoopt_version]]) {
+			["badoptimizations", project.badoptimizations_version]]) {
 		modImplementation "maven.modrinth:${m[0]}:${m[1]}"
-		include "maven.modrinth:${m[0]}:${m[1]}"
+		// Lunar Client brings its own (Sodium with its patches among them): two copies would fight
+		if (edition != "lunar") include "maven.modrinth:${m[0]}:${m[1]}"
 	}
+	// ZakoOpt 1.0.3 (LGPL-3, libs/optimizermod-1.0.3.jar, needs ImmediatelyFast), the build of it Dream Visual carried
+	// up to 1.18.2; fx/OptimizerMod keeps it always on with its crash-prone vertex ring off
+	modImplementation "local:optimizermod:1.0.3"
+	if (edition != "lunar") include "local:optimizermod:1.0.3"
 	// whisper-jni (Apache-2.0, libs/whisper-jni-1.7.1.jar), bundled jar-in-jar: World Lyrics recognises the words
 	// with Whisper when no lyrics are found; the native library for Windows ships inside it
 	implementation "local:whisper-jni:1.7.1"

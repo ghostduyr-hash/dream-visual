@@ -35,6 +35,8 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 public abstract class ScreenSwapMixin {
     @ModifyVariable(method = "setScreen", at = @At("HEAD"), argsOnly = true)
     private Screen dreamvisual$swap(Screen screen) {
+        // in Lunar Client its own menus stay: they carry its accounts, servers and settings
+        if (net.dreamvisual.core.Lunar.RUNNING) return screen;
         if (screen instanceof TitleScreen) return new DreamTitle();
         if (screen instanceof SelectWorldScreen) return new DreamWorlds(dreamvisual$home());
         if (screen instanceof JoinMultiplayerScreen) return new DreamServers(dreamvisual$home());
