@@ -106,6 +106,19 @@ public final class DreamVisual implements ClientModInitializer {
         OptimizerMod.set(true);
         net.dreamvisual.fx.Optimizer.startup();
         ClientTickEvents.END_CLIENT_TICK.register(OptimizerMod::guard);
+        // Discord direct messages: signs back in by itself, then runs Discord's callbacks every tick
+        ClientTickEvents.END_CLIENT_TICK.register(new ClientTickEvents.EndTick() {
+            private boolean started;
+
+            @Override
+            public void onEndTick(net.minecraft.client.Minecraft mc) {
+                if (!this.started) {
+                    this.started = true;
+                    net.dreamvisual.discord.DiscordChat.startup();
+                }
+                net.dreamvisual.discord.DiscordChat.tick();
+            }
+        });
         net.dreamvisual.core.MemoryTrim.apply(); // unused heap goes back to Windows
         ClientPlayConnectionEvents.JOIN.register((ClientPlayConnectionEvents.Join) (handler, sender, mc) -> {
             net.dreamvisual.core.Lunar.warnWrongJar();
@@ -192,10 +205,7 @@ public final class DreamVisual implements ClientModInitializer {
 
             while (menuKey.consumeClick()) {
                 if (mc.screen == null) {
-                    mc.setScreen(
-                            Modules.PREFS.style.index() == 0
-                                    ? new net.dreamvisual.gui.dream.ClickGui(null)
-                                    : new net.dreamvisual.gui.dream.DreamPanel(null));
+                    mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(null));
                 }
             }
 

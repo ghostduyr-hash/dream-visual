@@ -23,8 +23,10 @@ import net.dreamvisual.render.Anim;
 public final class MenuPrefs extends Module {
     public final Setting.Mode language =
             this.add(new Setting.Mode("language", "Язык / Language", "Русский", "Русский", "English"));
-    public final Setting.Mode style =
-            this.add(new Setting.Mode("menu_style", "Вид меню", "Минимал", "Минимал", "Dream"));
+    public final Setting.Mode style = this.add(
+                    new Setting.Mode("menu_style", "Вид меню", "Минимал", "Минимал", "Dream"))
+            // the full menu is gone: the menu key always opens the Click GUI
+            .showIf(() -> false);
     public final Setting.Bool sounds = this.add(new Setting.Bool("sounds", "Звуки меню", true));
     public final Setting.Bool wide = this.add(new Setting.Bool("wide", "Большое меню", false));
     public final Setting.Num volume;

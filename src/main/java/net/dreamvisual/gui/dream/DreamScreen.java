@@ -43,6 +43,10 @@ public abstract class DreamScreen extends Screen {
     protected int mx, my;
     protected float opened;
     private long openedAt;
+    // leaving: the content fades out over a moment, then the next screen comes (the space backdrop stays put)
+    private long leaveAt;
+    private Runnable leaveTo;
+    private static final float LEAVE_MS = 170.0F, ENTER_MS = 260.0F;
 
     protected DreamScreen(String title, Screen parent) {
         super(Component.literal(Lang.tr(title)));
@@ -56,6 +60,22 @@ public abstract class DreamScreen extends Screen {
     @Override
     protected void init() {
         if (this.openedAt == 0L) this.openedAt = System.currentTimeMillis();
+    }
+
+    /** Shown (again): the content comes in afresh, also when coming back from another screen. */
+    @Override
+    public void added() {
+        super.added();
+        this.openedAt = System.currentTimeMillis();
+        this.leaveAt = 0L;
+        this.leaveTo = null;
+    }
+
+    /** Goes on to another screen after a short fade of this one; a second call while fading is ignored. */
+    protected void leave(Runnable go) {
+        if (this.leaveAt != 0L) return;
+        this.leaveAt = System.currentTimeMillis();
+        this.leaveTo = go;
     }
 
     /** Paints the screen in window pixels; {@link #hit} the clickable parts as they are drawn. */
@@ -77,11 +97,30 @@ public abstract class DreamScreen extends Screen {
         this.mx = (int) Math.round(Px.px(mouseX));
         this.my = (int) Math.round(Px.px(mouseY));
         this.hits.clear();
+        // the whole screen eases in and, when leaving, out: only while it is the screen shown (a page drawn inside
+        // the Click GUI has its own)
+        boolean top = this.minecraft != null && this.minecraft.screen == this;
+        float k = 1.0F;
+        if (top) {
+            k = DreamUi.ease((now - this.openedAt) / ENTER_MS);
+            if (this.leaveAt != 0L) {
+                float out = (now - this.leaveAt) / LEAVE_MS;
+                k *= 1.0F - DreamUi.ease(out);
+                if (out >= 1.0F && this.leaveTo != null) {
+                    Runnable go = this.leaveTo;
+                    this.leaveTo = null;
+                    this.minecraft.execute(go);
+                }
+            }
+        }
+        float before = Px.fade;
+        Px.fade = before * k;
         Px.begin(g);
         try {
             this.draw(g, dt);
         } finally {
             Px.end(g);
+            Px.fade = before;
         }
         String over = null;
         for (int i = this.hits.size() - 1; i >= 0; i--) {
@@ -141,7 +180,7 @@ public abstract class DreamScreen extends Screen {
     @Override
     public void onClose() {
         UiSound.play("close", 1.0F, 0.7F);
-        this.minecraft.setScreen(this.parent);
+        this.leave(() -> this.minecraft.setScreen(this.parent));
     }
 
     /** Wall clock "HH:mm". */

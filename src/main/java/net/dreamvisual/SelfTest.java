@@ -127,6 +127,7 @@ final class SelfTest {
 
     private static net.minecraft.client.gui.screens.Screen title;
     private static int menuTick;
+    private static int readyAt;
 
     /** Before the world: removing an account by its x, and the main menu with an own background. */
     private static void menuSteps(Minecraft mc) {
@@ -191,11 +192,98 @@ final class SelfTest {
                 if (l != null) Modules.CHRISTMAS.lights.set(l);
             }
             if (menuTick == 120) shot(mc, "xmas-title");
-            if (menuTick == 130) mc.setScreen(new net.dreamvisual.gui.dream.DreamPanel(title));
-            if (menuTick == 200) shot(mc, "xmas-panel");
-            if (menuTick == 210) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(title));
-            if (menuTick == 280) shot(mc, "xmas-click");
-            if (menuTick == 290) mc.stop();
+            if (menuTick == 130) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(title).showing(5));
+            if (menuTick == 200) shot(mc, "xmas-themes");
+            if (menuTick == 202) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(title).showing(7));
+            if (menuTick == 270) shot(mc, "xmas-lua");
+            if (menuTick == 280) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(title));
+            if (menuTick == 350) shot(mc, "xmas-click");
+            if (menuTick == 360) mc.stop();
+            return;
+        }
+        // -Ddream.selftest.avatar=true: the wardrobe Models tab, then each model on the player in a world
+        if (Boolean.getBoolean("dream.selftest.avatar")) {
+            if (menuTick == 1) title = mc.screen;
+            if (menuTick == 60) shot(mc, "avatar-title");
+            if (menuTick == 62 && mc.screen instanceof net.dreamvisual.gui.dream.DreamTitle t) t.devTap("model");
+            if (menuTick == 63) shot(mc, "avatar-leaving");
+            if (menuTick == 68) shot(mc, "avatar-entering");
+            if (menuTick == 120) shot(mc, "avatar-wardrobe");
+            if (menuTick == 130) {
+                if (Boolean.getBoolean("dream.selftest.avatar.menu")) {
+                    mc.stop();
+                    return;
+                }
+                mc.setScreen(title);
+                phase = 5;
+            }
+            return;
+        }
+        // -Ddream.selftest.catalog=true: the catalog page with Modrinth's results, each shelf
+        if (Boolean.getBoolean("dream.selftest.catalog")) {
+            if (menuTick == 1) title = mc.screen;
+            if (menuTick == 20) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(title).showing(8));
+            if (menuTick == 200) {
+                LOG.info(
+                        "selftest: catalog results {}",
+                        net.dreamvisual.helper.Catalog.results().size());
+                shot(mc, "catalog-packs");
+            }
+            if (menuTick == 210 && mc.screen instanceof net.dreamvisual.gui.dream.ClickGui c)
+                c.devPageClick("cat:kind:SHADER", 0.5);
+            if (menuTick == 360) {
+                LOG.info(
+                        "selftest: catalog shaders {}",
+                        net.dreamvisual.helper.Catalog.results().size());
+                shot(mc, "catalog-shaders");
+            }
+            if (menuTick == 370 && mc.screen instanceof net.dreamvisual.gui.dream.ClickGui c)
+                c.devPageClick("cat:kind:MOD", 0.5);
+            if (menuTick == 520) {
+                LOG.info(
+                        "selftest: catalog mods {}",
+                        net.dreamvisual.helper.Catalog.results().size());
+                shot(mc, "catalog-mods");
+            }
+            if (menuTick == 530) mc.stop();
+            return;
+        }
+        // -Ddream.selftest.discord=true: the Discord page; signs in (saved token, else the consent window), lists
+        // friends, opens the first chat (reads only: nothing is sent)
+        if (Boolean.getBoolean("dream.selftest.discord")) {
+            if (menuTick == 1) title = mc.screen;
+            if (menuTick == 20) mc.setScreen(new net.dreamvisual.gui.dream.ClickGui(title).showing(9));
+            if (menuTick == 120) shot(mc, "discord-gate");
+            if (menuTick == 130
+                    && net.dreamvisual.discord.DiscordChat.phase()
+                            == net.dreamvisual.discord.DiscordChat.Phase.SIGNED_OUT)
+                net.dreamvisual.discord.DiscordChat.signIn();
+            if (readyAt == 0
+                    && net.dreamvisual.discord.DiscordChat.phase() == net.dreamvisual.discord.DiscordChat.Phase.READY)
+                readyAt = menuTick;
+            if (readyAt > 0 && menuTick == readyAt + 120) {
+                LOG.info(
+                        "selftest: discord ready, friends {}",
+                        net.dreamvisual.discord.DiscordChat.friends().size());
+                shot(mc, "discord-friends");
+                var fr = net.dreamvisual.discord.DiscordChat.friends();
+                if (!fr.isEmpty())
+                    net.dreamvisual.discord.DiscordChat.open(fr.get(0).id());
+            }
+            if (readyAt > 0 && menuTick == readyAt + 240) {
+                long o = net.dreamvisual.discord.DiscordChat.opened();
+                LOG.info(
+                        "selftest: discord chat messages {}",
+                        net.dreamvisual.discord.DiscordChat.chat(o).size());
+                shot(mc, "discord-chat");
+            }
+            if ((readyAt > 0 && menuTick == readyAt + 250) || menuTick == 4000) {
+                LOG.info(
+                        "selftest: discord end, phase {} problem {}",
+                        net.dreamvisual.discord.DiscordChat.phase(),
+                        net.dreamvisual.discord.DiscordChat.problem());
+                mc.stop();
+            }
             return;
         }
         // -Ddream.selftest.config=true: a config saved, everything reset, the config loaded: what came back wrong
@@ -916,6 +1004,39 @@ final class SelfTest {
     }
 
     /** CS Knives: hand size, knife size and the hands' FOV (-Ddream.selftest.knife=true), one screenshot each. */
+    /** Custom Model in a world: each built-in model and a picture, standing and walking, seen from the front. */
+    private static void avatar(Minecraft mc) {
+        var c = mc.player.connection;
+        String[] keys = {"builtin:astronaut", "builtin:bigguy", "builtin:robobear", "selftest-picture.png"};
+        if (tick == 5) {
+            c.sendCommand("gamerule sendCommandFeedback false");
+            c.sendCommand("time set day");
+            c.sendCommand("tp @s ~ ~ ~ 0 15");
+            try (var in = SelfTest.class.getResourceAsStream("/assets/dreamvisual/textures/xmas/tree.png")) {
+                java.nio.file.Files.createDirectories(net.dreamvisual.cosmetic.Avatars.folder());
+                java.nio.file.Files.write(
+                        net.dreamvisual.cosmetic.Avatars.folder().resolve("selftest-picture.png"), in.readAllBytes());
+            } catch (Exception e) {
+                LOG.info("selftest: avatar picture {}", e.toString());
+            }
+            mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+            Modules.CUSTOM_MODEL.setEnabled(true);
+        }
+        for (int i = 0; i < keys.length; i++) {
+            int t0 = 40 + i * 90;
+            if (tick == t0) Modules.CUSTOM_MODEL.file.set(keys[i]);
+            if (tick == t0 + 30) shot(mc, "avatar-" + i + "-stand");
+            if (tick == t0 + 40) mc.options.keyUp.setDown(true);
+            if (tick == t0 + 60) shot(mc, "avatar-" + i + "-walk");
+            if (tick == t0 + 62) mc.options.keyUp.setDown(false);
+            if (tick == t0 + 64) c.sendCommand("tp @s ~ ~ ~-4 0 15");
+        }
+        if (tick == 40 + keys.length * 90) {
+            LOG.info("selftest: avatar done");
+            mc.stop();
+        }
+    }
+
     private static void knife(Minecraft mc) {
         var c = mc.player.connection;
         if (tick == 5) {
@@ -1280,6 +1401,11 @@ final class SelfTest {
                     tick = 0;
                     return;
                 }
+                if (Boolean.getBoolean("dream.selftest.avatar") && mc.player != null && mc.screen == null) {
+                    phase = 50;
+                    tick = 0;
+                    return;
+                }
                 if (Boolean.getBoolean("dream.selftest.replay") && mc.player != null && mc.screen == null) {
                     phase = 49;
                     tick = 0;
@@ -1409,6 +1535,7 @@ final class SelfTest {
             case 47 -> menu(mc);
             case 48 -> perf(mc);
             case 49 -> replay(mc);
+            case 50 -> avatar(mc);
             default -> {}
         }
     }

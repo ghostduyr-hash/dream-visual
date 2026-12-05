@@ -56,10 +56,18 @@ public final class DreamTitle extends DreamScreen {
     }
 
     private void go(String id) {
+        if (!id.equals("quit")) {
+            this.leave(() -> this.open(id));
+            return;
+        }
+        this.open(id);
+    }
+
+    private void open(String id) {
         switch (id) {
             case "play" -> this.minecraft.setScreen(new DreamWorlds(this));
             case "online" -> this.minecraft.setScreen(new DreamServers(this));
-            case "dream" -> this.minecraft.setScreen(new DreamPanel(this));
+            case "dream" -> this.minecraft.setScreen(new ClickGui(this));
             case "options" -> this.minecraft.setScreen(new OptionsScreen(this, this.minecraft.options));
             default -> this.minecraft.stop();
         }
@@ -139,6 +147,8 @@ public final class DreamTitle extends DreamScreen {
         float app = DreamUi.ease(in * 1.6F - 0.36F);
         this.flat(g, "options", "Настройки", bx, y3, half, bh, app);
         this.flat(g, "quit", "Выйти из игры", bx + half + gap, y3, bw - half - gap, bh, app);
+        this.model(g, w, h, in);
+
         // who is playing: a click opens the account switcher
         String name = this.minecraft.getUser().getName();
         float ah = this.hover("account");
@@ -167,6 +177,61 @@ public final class DreamTitle extends DreamScreen {
                 Px.Weight.MEDIUM,
                 DreamUi.u(12),
                 DreamUi.FAINT);
+    }
+
+    private float modelWalk;
+
+    /** Development only (the self-test): clicks the area with this key, as the player would. */
+    public boolean devTap(String key) {
+        return this.devClick(key);
+    }
+
+    /**
+     * Your Custom Model on the right, standing on the planet, turning slowly; it walks on the spot under the mouse and
+     * a click opens the wardrobe on Models. Without a model on, the spaceman invites you to try one.
+     */
+    private void model(GuiGraphics g, int w, int h, float in) {
+        if (w < h * 1.25F) return; // a narrow window has no room beside the buttons
+        var mod = net.dreamvisual.cosmetic.Avatars.get();
+        boolean on = mod.enabled();
+        String key = on ? mod.file.get() : "builtin:astronaut";
+        int mh = Math.round(h * 0.42F), mw = Math.round(mh * 0.7F);
+        int mx = Math.round(w * 0.8F) - mw / 2, my = Math.round(h * 0.86F) - mh + Math.round((1 - in) * DreamUi.u(30));
+        float hv = this.hover("model");
+        this.modelWalk = DreamUi.approach(this.modelWalk, hv > 0.5F ? 1.0F : 0.0F, 0.04F);
+        float yaw = (float) Math.sin(System.currentTimeMillis() / 2200.0) * 35.0F;
+        float k = Px.fade;
+        Px.fade = k * in * (on ? 1.0F : 0.75F);
+        Px.glow(
+                g,
+                mx - mw / 2,
+                my + mh - DreamUi.u(60),
+                mw * 2,
+                DreamUi.u(120),
+                Px.a(DreamUi.accent(), Math.round(40 + 40 * hv)));
+        g.nextStratum();
+        net.dreamvisual.cosmetic.AvatarPreview.draw(g, key, mx, my, mw, mh, yaw, this.modelWalk, 0, h);
+        String label = on ? tr("Своя модель") + " · " + tr("сменить") : tr("Примерить свою модель");
+        int fs = DreamUi.u(13);
+        Px.textCenter(
+                g,
+                label,
+                mx + mw / 2,
+                my + mh + DreamUi.u(8),
+                Px.Weight.MEDIUM,
+                fs,
+                Px.mix(DreamUi.MUTED, 0xFFFFFFFF, hv));
+        Px.fade = k;
+        this.hit(
+                "model",
+                mx,
+                my,
+                mw,
+                mh + DreamUi.u(30),
+                () -> this.leave(() -> {
+                    DreamPanel.wardTab(7);
+                    this.minecraft.setScreen(new ClickGui(this).showing(3));
+                }));
     }
 
     /** One flat dark button: lifts a shade and gets an accent edge under the mouse. */

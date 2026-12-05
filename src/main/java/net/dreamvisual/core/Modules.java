@@ -198,6 +198,7 @@ public final class Modules {
     public static final KillSound KILLSOUND;
     public static final net.dreamvisual.fx.KillMessage KILL_MESSAGE = new net.dreamvisual.fx.KillMessage();
     public static final net.dreamvisual.fx.Christmas CHRISTMAS = new net.dreamvisual.fx.Christmas();
+    public static final net.dreamvisual.cosmetic.Avatars CUSTOM_MODEL = new net.dreamvisual.cosmetic.Avatars();
     public static final net.dreamvisual.fx.FrameSync FRAME_SYNC = new net.dreamvisual.fx.FrameSync();
     public static final HitSound HITSOUND;
     public static final Optimizer OPTIMIZER;
@@ -405,6 +406,7 @@ public final class Modules {
         ALL.addAll(List.of(CHRISTMAS, FRAME_SYNC, PETS, GLASS_HOTBAR, TRACERS, DEATH_MARKER));
         ALL.addAll(List.of(USE_PROGRESS, FALL_DAMAGE, GLINT, DEATH_ANIM, THIRD_PERSON, COLOR_GRADE, REPLAY));
         ALL.add(UI_ANIMATIONS);
+        ALL.add(CUSTOM_MODEL);
         ALL.addAll(List.of(AUTO_RECONNECT, PICKUP_LOG, LOCK_SLOT, RW_HELPER, CHEST_SORTER));
         ALL.addAll(List.of(
                 SKY_SHADER,

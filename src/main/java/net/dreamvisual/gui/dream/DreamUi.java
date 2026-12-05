@@ -88,6 +88,17 @@ public final class DreamUi {
 
     /** Deep space: near-black, a scatter of quiet stars, one faint light in the middle, darker edges. */
     public static void backdrop(GuiGraphics g, float intensity) {
+        // the backdrop never fades with a screen change: only what is on it does
+        float fade = Px.fade;
+        Px.fade = 1.0F;
+        try {
+            backdropFull(g, intensity);
+        } finally {
+            Px.fade = fade;
+        }
+    }
+
+    private static void backdropFull(GuiGraphics g, float intensity) {
         if (net.dreamvisual.fx.Christmas.menuOn()) {
             net.dreamvisual.gui.XmasDecor.backdrop(g, intensity);
             return;

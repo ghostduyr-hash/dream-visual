@@ -51,6 +51,26 @@ public abstract class LivingEntityRendererMixin {
     @Shadow
     protected EntityModel<?> model;
 
+    /** Custom Model: your own player drawn as the chosen model; the skin, its layers and name are left out. */
+    @Inject(
+            method =
+                    "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/CameraRenderState;)V",
+            at = @At("HEAD"),
+            cancellable = true)
+    private void dreamvisual$customModel(
+            LivingEntityRenderState state,
+            PoseStack pose,
+            SubmitNodeCollector collector,
+            CameraRenderState camera,
+            CallbackInfo ci) {
+        try {
+            if (state instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState a
+                    && net.dreamvisual.cosmetic.Avatars.render(a, pose, collector)) ci.cancel();
+        } catch (RuntimeException e) {
+            // drawn as the skin then
+        }
+    }
+
     @ModifyArg(
             method = {
                 "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/CameraRenderState;)V"

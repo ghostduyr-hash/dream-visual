@@ -34,3 +34,6 @@ Thumbs.db
 
 # release signing key: never commit this, it is what proves an official jar
 signing/
+
+# Discord Social SDK library: built into the jar from here when present, not kept in the repository
+libs/discord/

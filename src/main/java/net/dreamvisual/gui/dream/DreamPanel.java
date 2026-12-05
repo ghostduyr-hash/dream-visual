@@ -55,9 +55,17 @@ public final class DreamPanel extends DreamScreen {
     private static int page = 0;
 
     private static int ward = 0;
+
+    /** Opens the wardrobe on this tab next time (the main menu opens it on Models). */
+    public static void wardTab(int tab) {
+        ward = tab;
+    }
+
     private static final String[] TAB_LABELS = {null, null, null, "Гардероб", "Темы"};
     private static final String[] TAB_ICONS = {null, null, null, "shirt", "palette"};
-    private static final String[] WARD = {"Плащи", "Ножи", "Оружие", "Головные уборы", "Рюкзаки", "Крылья", "Перчатки"};
+    private static final String[] WARD = {
+        "Плащи", "Ножи", "Оружие", "Головные уборы", "Рюкзаки", "Крылья", "Перчатки", "Модели"
+    };
     /** Which kind of glove the gloves tab shows (1..5, the index in Gloves.KINDS). */
     private static int gloveKind = 1;
 
@@ -212,6 +220,10 @@ public final class DreamPanel extends DreamScreen {
             Px.fade = k * DreamUi.ease(this.opened);
             if (page == 4) this.studio(g, this.fx, this.fy, this.fw, this.fy + this.fh, dt);
             else if (page == 6) this.configs(g, this.fx, this.fy, this.fw, this.fy + this.fh, dt);
+            else if (page == 5) this.themes(g, this.fx, this.fy, this.fw, this.fy + this.fh, dt);
+            else if (page == 7) this.lua(g, this.fx, this.fy, this.fw, this.fy + this.fh, dt);
+            else if (page == 8) this.catalog(g, this.fx, this.fy, this.fw, this.fy + this.fh, dt);
+            else if (page == 9) this.discord(g, this.fx, this.fy, this.fw, this.fy + this.fh, dt);
             else this.wardrobe(g, this.fx, this.fy, this.fw, this.fy + this.fh, dt);
             Px.fade = k;
             return;
@@ -267,6 +279,10 @@ public final class DreamPanel extends DreamScreen {
             this.configs(g, x0, y, cw, bottom, dt);
         } else if (page == 7 && this.search.isEmpty()) {
             this.lua(g, x0, y, cw, bottom, dt);
+        } else if (page == 8 && this.search.isEmpty()) {
+            this.catalog(g, x0, y, cw, bottom, dt);
+        } else if (page == 9 && this.search.isEmpty()) {
+            this.discord(g, x0, y, cw, bottom, dt);
         } else {
             this.modulesPage(g, x0, y, cw, bottom, dt);
         }
@@ -383,7 +399,7 @@ public final class DreamPanel extends DreamScreen {
 
     /** True while the page waits for a key or text (a key bind, a text field): keys should go to it. */
     public boolean wantsKeys() {
-        return this.capture != null || this.editing != null || this.naming;
+        return this.capture != null || this.editing != null || this.naming || this.catTyping || this.dcTyping;
     }
 
     /** Leaves the page: the studio puts its stage away. */
@@ -965,6 +981,622 @@ public final class DreamPanel extends DreamScreen {
         }
     }
 
+    // ------------------------------------------------------------------ catalog
+
+    private static net.dreamvisual.helper.Catalog.Kind catKind = net.dreamvisual.helper.Catalog.Kind.RESOURCEPACK;
+    private String catQuery = "";
+    private boolean catTyping;
+    private String catAsked;
+    private long catEdited;
+
+    /** Resource packs, shaders and mods from Modrinth: searched, downloaded and switched on while the game runs. */
+    private void catalog(GuiGraphics g, int x, int top, int w, int bottom, float dt) {
+        net.dreamvisual.helper.Catalog.Kind[] kinds = net.dreamvisual.helper.Catalog.Kind.values();
+        int bh = DreamUi.u(44), gap = DreamUi.u(10);
+        // the three shelves, then the search field
+        int tx = x;
+        for (net.dreamvisual.helper.Catalog.Kind k : kinds) {
+            String label = tr(k.title);
+            int tw = Px.textWidth(label, Px.Weight.SEMIBOLD, DreamUi.u(14)) + DreamUi.u(36);
+            String key = "cat:kind:" + k.name();
+            boolean sel = k == catKind;
+            float hv = this.hover(key);
+            Px.round(
+                    g,
+                    tx,
+                    top,
+                    tw,
+                    bh,
+                    bh / 2,
+                    sel ? Px.a(DreamUi.accent(), 60) : Px.a(0xFFFFFF, Math.round(10 + 12 * hv)));
+            Px.outline(g, tx, top, tw, bh, bh / 2, sel ? Px.a(DreamUi.accent(), 190) : DreamUi.EDGE);
+            Px.textCenter(
+                    g,
+                    label,
+                    tx + tw / 2,
+                    top + (bh - DreamUi.u(14)) / 2,
+                    Px.Weight.SEMIBOLD,
+                    DreamUi.u(14),
+                    sel ? DreamUi.TEXT : Px.mix(DreamUi.MUTED, DreamUi.TEXT, hv));
+            this.hit(key, tx, top, tw, bh, () -> {
+                catKind = k;
+                this.scroll = this.scrollTo = 0;
+            });
+            tx += tw + gap;
+        }
+        int fw = x + w - tx;
+        float shv = this.hover("cat:field");
+        Px.round(g, tx, top, fw, bh, bh / 2, Px.a(0xFFFFFF, Math.round(12 + 10 * shv)));
+        Px.outline(
+                g,
+                tx,
+                top,
+                fw,
+                bh,
+                bh / 2,
+                this.catTyping ? Px.a(DreamUi.accent(), 200) : Px.mix(DreamUi.EDGE, 0x40FFFFFF, shv));
+        int fs = DreamUi.u(14);
+        Px.icon(g, "a.search", tx + DreamUi.u(16), top + (bh - DreamUi.u(14)) / 2, DreamUi.u(14), DreamUi.FAINT);
+        boolean empty = this.catQuery.isEmpty();
+        String shown = empty && !this.catTyping ? tr("Поиск на Modrinth") : this.catQuery;
+        Px.text(
+                g,
+                Px.ellipsize(shown, Px.Weight.MEDIUM, fs, fw - DreamUi.u(56)),
+                tx + DreamUi.u(40),
+                top + (bh - fs) / 2,
+                Px.Weight.MEDIUM,
+                fs,
+                empty && !this.catTyping ? DreamUi.FAINT : DreamUi.TEXT);
+        if (this.catTyping && (System.currentTimeMillis() / 500) % 2 == 0) {
+            int cx = tx + DreamUi.u(40) + Px.textWidth(this.catQuery, Px.Weight.MEDIUM, fs) + DreamUi.u(2);
+            Px.rect(g, cx, top + DreamUi.u(12), Math.max(1, DreamUi.u(2)), bh - DreamUi.u(24), DreamUi.accentText());
+        }
+        this.hit("cat:field", tx, top, fw, bh, () -> {
+            this.catTyping = true;
+            this.searchFocused = false;
+        });
+
+        // a new search once typing pauses
+        String ask = catKind.name() + "|" + this.catQuery.trim();
+        if (!ask.equals(this.catAsked) && System.currentTimeMillis() - this.catEdited > 400L) {
+            this.catAsked = ask;
+            this.scroll = this.scrollTo = 0;
+            net.dreamvisual.helper.Catalog.search(catKind, this.catQuery);
+        }
+
+        int ly = top + bh + DreamUi.u(16);
+        // mods wait for a restart: one button starts the game again
+        if (net.dreamvisual.helper.Catalog.restartNeeded()) {
+            int rh = DreamUi.u(52);
+            DreamUi.card(g, x, ly, w, rh, DreamUi.u(14), 0.0F, true);
+            Px.text(
+                    g,
+                    Px.ellipsize(
+                            tr("Новые моды заработают после перезапуска игры"),
+                            Px.Weight.SEMIBOLD,
+                            DreamUi.u(14),
+                            w - DreamUi.u(260)),
+                    x + DreamUi.u(20),
+                    ly + (rh - DreamUi.u(14)) / 2,
+                    Px.Weight.SEMIBOLD,
+                    DreamUi.u(14),
+                    DreamUi.TEXT);
+            int bw = DreamUi.u(210);
+            DreamUi.primary(
+                    g,
+                    x + w - bw - DreamUi.u(8),
+                    ly + DreamUi.u(6),
+                    bw,
+                    rh - DreamUi.u(12),
+                    tr("Перезапустить"),
+                    "rotate-ccw",
+                    this.hover("cat:restart"),
+                    true);
+            this.hit("cat:restart", x + w - bw - DreamUi.u(8), ly + DreamUi.u(6), bw, rh - DreamUi.u(12), () -> {
+                if (!net.dreamvisual.helper.Catalog.restart())
+                    net.dreamvisual.hud.Toasts.setting(Lang.tr("Перезапусти игру вручную"), true);
+            });
+            ly += rh + DreamUi.u(12);
+        }
+        if (catKind == net.dreamvisual.helper.Catalog.Kind.MOD && !net.dreamvisual.helper.Catalog.modsSupported()) {
+            this.emptyNote(
+                    g, x, ly, w, tr("Моды в Lunar Client"), tr("Lunar ставит моды сам: открой их в его лаунчере"));
+            return;
+        }
+
+        List<net.dreamvisual.helper.Catalog.Item> list = net.dreamvisual.helper.Catalog.results();
+        if (list.isEmpty()) {
+            String err = net.dreamvisual.helper.Catalog.error();
+            if (net.dreamvisual.helper.Catalog.loading()) this.emptyNote(g, x, ly, w, tr("Ищу..."), "Modrinth");
+            else if (err != null) this.emptyNote(g, x, ly, w, err, tr("Проверь интернет и попробуй ещё раз"));
+            else this.emptyNote(g, x, ly, w, tr("Ничего не нашлось"), tr("Попробуй другое название"));
+            return;
+        }
+        int rh = DreamUi.u(76), rg = DreamUi.u(10);
+        float max = Math.max(0, list.size() * (rh + rg) - rg - (bottom - ly));
+        this.scrollTo = Mth.clamp(this.scrollTo, 0, max);
+        this.scroll = DreamUi.approach(this.scroll, this.scrollTo, dt * 14.0F);
+        g.enableScissor(x - DreamUi.u(30), ly - DreamUi.u(4), x + w + DreamUi.u(30), bottom);
+        int y = ly - Math.round(this.scroll);
+        for (net.dreamvisual.helper.Catalog.Item it : list) {
+            if (y + rh >= ly && y <= bottom) this.catalogRow(g, it, x, y, w, rh, ly, bottom);
+            y += rh + rg;
+        }
+        g.disableScissor();
+    }
+
+    private void catalogRow(
+            GuiGraphics g,
+            net.dreamvisual.helper.Catalog.Item it,
+            int x,
+            int y,
+            int w,
+            int h,
+            int clipTop,
+            int clipBottom) {
+        net.dreamvisual.helper.Catalog.State st = net.dreamvisual.helper.Catalog.state(it.id());
+        boolean on = st == net.dreamvisual.helper.Catalog.State.ON;
+        DreamUi.card(g, x, y, w, h, DreamUi.u(14), this.hover("cat:row:" + it.id()), on);
+        int pad = DreamUi.u(14), is = h - pad * 2;
+        net.minecraft.resources.Identifier icon = net.dreamvisual.helper.Catalog.icon(it);
+        if (icon != null) {
+            g.blit(
+                    net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,
+                    icon,
+                    x + pad,
+                    y + pad,
+                    0,
+                    0,
+                    is,
+                    is,
+                    is,
+                    is,
+                    is,
+                    is);
+        } else {
+            Px.round(g, x + pad, y + pad, is, is, DreamUi.u(10), Px.a(DreamUi.accent(), 50));
+            String letter =
+                    it.title().isEmpty() ? "?" : it.title().substring(0, 1).toUpperCase(Locale.ROOT);
+            Px.textCenter(
+                    g,
+                    letter,
+                    x + pad + is / 2,
+                    y + pad + (is - DreamUi.u(20)) / 2,
+                    Px.Weight.BOLD,
+                    DreamUi.u(20),
+                    DreamUi.accentText());
+        }
+        int bw = DreamUi.u(150), bhh = DreamUi.u(38);
+        int bx = x + w - bw - pad, by = y + (h - bhh) / 2;
+        int tx = x + pad * 2 + is;
+        int textW = bx - tx - DreamUi.u(14);
+        Px.text(
+                g,
+                Px.ellipsize(it.title(), Px.Weight.BOLD, DreamUi.u(16), textW),
+                tx,
+                y + DreamUi.u(12),
+                Px.Weight.BOLD,
+                DreamUi.u(16),
+                DreamUi.TEXT);
+        String meta = it.author() + " · " + downloads(it.downloads());
+        Px.text(
+                g,
+                Px.ellipsize(meta, Px.Weight.MEDIUM, DreamUi.u(11), textW),
+                tx,
+                y + DreamUi.u(33),
+                Px.Weight.MEDIUM,
+                DreamUi.u(11),
+                DreamUi.FAINT);
+        Px.text(
+                g,
+                Px.ellipsize(it.description(), Px.Weight.MEDIUM, DreamUi.u(12), textW),
+                tx,
+                y + DreamUi.u(51),
+                Px.Weight.MEDIUM,
+                DreamUi.u(12),
+                DreamUi.MUTED);
+
+        String key = "cat:act:" + it.id();
+        boolean visible = by >= clipTop && by + bhh <= clipBottom;
+        net.dreamvisual.helper.Catalog.Kind kind = catKind;
+        switch (st) {
+            case BUSY -> {
+                float p = net.dreamvisual.helper.Catalog.progress(it.id());
+                Px.round(g, bx, by, bw, bhh, DreamUi.u(8), 0xFF121318);
+                Px.round(
+                        g,
+                        bx,
+                        by,
+                        Math.max(DreamUi.u(8), Math.round(bw * p)),
+                        bhh,
+                        DreamUi.u(8),
+                        Px.a(DreamUi.accent(), 120));
+                Px.textCenter(
+                        g,
+                        Math.round(p * 100) + "%",
+                        bx + bw / 2,
+                        by + (bhh - DreamUi.u(13)) / 2,
+                        Px.Weight.BOLD,
+                        DreamUi.u(13),
+                        DreamUi.TEXT);
+            }
+            case INGAME ->
+                Px.textCenter(
+                        g,
+                        tr("Уже в игре"),
+                        bx + bw / 2,
+                        by + (bhh - DreamUi.u(12)) / 2,
+                        Px.Weight.SEMIBOLD,
+                        DreamUi.u(12),
+                        DreamUi.FAINT);
+            case RESTART ->
+                Px.textCenter(
+                        g,
+                        tr("После перезапуска"),
+                        bx + bw / 2,
+                        by + (bhh - DreamUi.u(12)) / 2,
+                        Px.Weight.SEMIBOLD,
+                        DreamUi.u(12),
+                        DreamUi.accentText());
+            case ON -> {
+                boolean mod = kind == net.dreamvisual.helper.Catalog.Kind.MOD;
+                DreamUi.secondary(
+                        g, bx, by, bw, bhh, tr(mod ? "Удалить" : "Выключить"), null, this.hover(key), true, mod);
+                if (visible) this.hit(key, bx, by, bw, bhh, () -> net.dreamvisual.helper.Catalog.disable(kind, it));
+            }
+            case OFF -> {
+                DreamUi.primary(g, bx, by, bw, bhh, tr("Включить"), "check", this.hover(key), true);
+                if (visible) this.hit(key, bx, by, bw, bhh, () -> net.dreamvisual.helper.Catalog.enable(kind, it));
+            }
+            default -> {
+                String label = st == net.dreamvisual.helper.Catalog.State.FAILED ? tr("Повторить") : tr("Скачать");
+                DreamUi.primary(g, bx, by, bw, bhh, label, "download", this.hover(key), true);
+                if (visible) this.hit(key, bx, by, bw, bhh, () -> net.dreamvisual.helper.Catalog.install(kind, it));
+            }
+        }
+        if (y >= clipTop && y + h <= clipBottom) this.hit("cat:row:" + it.id(), x, y, w, h, () -> {});
+    }
+
+    private static String downloads(long n) {
+        if (n >= 1_000_000) return String.format(Locale.ROOT, "%.1fM", n / 1_000_000.0);
+        if (n >= 1_000) return String.format(Locale.ROOT, "%.1fK", n / 1_000.0);
+        return Long.toString(n);
+    }
+
+    // ------------------------------------------------------------------ discord
+
+    private String dcDraft = "";
+    private boolean dcTyping;
+    private float dcFriends, dcFriendsTo, dcChat, dcChatTo;
+    private int dcListX, dcListY, dcListW, dcListH;
+
+    /** Discord direct messages: sign in once, then friends on the left and the chat on the right. */
+    private void discord(GuiGraphics g, int x, int top, int w, int bottom, float dt) {
+        net.dreamvisual.discord.DiscordChat.Phase ph = net.dreamvisual.discord.DiscordChat.phase();
+        if (ph != net.dreamvisual.discord.DiscordChat.Phase.READY) {
+            this.discordGate(g, x, top, w, ph);
+            return;
+        }
+        List<net.dreamvisual.discord.DiscordChat.Friend> fr = net.dreamvisual.discord.DiscordChat.friends();
+        int lw = Math.min(DreamUi.u(250), Math.round(w * 0.38F));
+        int online = 0;
+        for (var f : fr) if (f.online()) online++;
+        Px.text(
+                g,
+                tr("Друзья") + " · " + online + " " + tr("в сети"),
+                x + DreamUi.u(4),
+                top + DreamUi.u(2),
+                Px.Weight.BOLD,
+                DreamUi.u(12),
+                DreamUi.MUTED);
+        // friends
+        int ly = top + DreamUi.u(24), rh = DreamUi.u(46);
+        this.dcListX = x;
+        this.dcListY = ly;
+        this.dcListW = lw;
+        this.dcListH = bottom - ly;
+        float max = Math.max(0, fr.size() * rh - (bottom - ly));
+        this.dcFriendsTo = Mth.clamp(this.dcFriendsTo, 0, max);
+        this.dcFriends = DreamUi.approach(this.dcFriends, this.dcFriendsTo, dt * 14.0F);
+        long open = net.dreamvisual.discord.DiscordChat.opened();
+        g.enableScissor(x, ly, x + lw, bottom);
+        int y = ly - Math.round(this.dcFriends);
+        for (var f : fr) {
+            if (y + rh >= ly && y <= bottom) {
+                String key = "dc:f:" + f.id();
+                float hv = this.hover(key);
+                boolean sel = f.id() == open;
+                if (sel || hv > 0.01F)
+                    Px.round(
+                            g,
+                            x,
+                            y + DreamUi.u(2),
+                            lw,
+                            rh - DreamUi.u(4),
+                            DreamUi.u(8),
+                            sel ? Px.a(DreamUi.accent(), 40) : Px.a(0xFFFFFF, Math.round(12 * hv)));
+                int av = DreamUi.u(30);
+                this.avatar(g, f, x + DreamUi.u(8), y + (rh - av) / 2, av);
+                // status dot on the avatar
+                int dot =
+                        switch (f.status()) {
+                            case 0, 6 -> DreamUi.GOOD;
+                            case 3 -> 0xFFF0B232;
+                            case 4 -> DreamUi.DANGER;
+                            default -> 0xFF60636D;
+                        };
+                Px.circle(
+                        g,
+                        x + DreamUi.u(8) + av - DreamUi.u(3),
+                        y + (rh + av) / 2 - DreamUi.u(3),
+                        DreamUi.u(5),
+                        0xFF0E0F13);
+                Px.circle(g, x + DreamUi.u(8) + av - DreamUi.u(3), y + (rh + av) / 2 - DreamUi.u(3), DreamUi.u(3), dot);
+                int unread = net.dreamvisual.discord.DiscordChat.unread(f.id());
+                int nameW = lw - DreamUi.u(56) - (unread > 0 ? DreamUi.u(28) : 0);
+                Px.text(
+                        g,
+                        Px.ellipsize(f.name(), Px.Weight.SEMIBOLD, DreamUi.u(13), nameW),
+                        x + DreamUi.u(48),
+                        y + (rh - DreamUi.u(13)) / 2,
+                        Px.Weight.SEMIBOLD,
+                        DreamUi.u(13),
+                        f.online() || sel ? DreamUi.TEXT : DreamUi.FAINT);
+                if (unread > 0) {
+                    String n = unread > 99 ? "99+" : Integer.toString(unread);
+                    int bw = Math.max(DreamUi.u(20), Px.textWidth(n, Px.Weight.BOLD, DreamUi.u(11)) + DreamUi.u(10));
+                    int bx = x + lw - bw - DreamUi.u(8);
+                    Px.round(g, bx, y + (rh - DreamUi.u(18)) / 2, bw, DreamUi.u(18), DreamUi.u(9), DreamUi.DANGER);
+                    Px.textCenter(
+                            g, n, bx + bw / 2, y + (rh - DreamUi.u(11)) / 2, Px.Weight.BOLD, DreamUi.u(11), 0xFFFFFFFF);
+                }
+                if (y >= ly && y + rh <= bottom)
+                    this.hit(key, x, y, lw, rh, () -> {
+                        net.dreamvisual.discord.DiscordChat.open(f.id());
+                        this.dcChat = this.dcChatTo = 0;
+                        this.dcTyping = true;
+                    });
+            }
+            y += rh;
+        }
+        g.disableScissor();
+        if (fr.isEmpty())
+            Px.text(
+                    g,
+                    tr("Друзей пока нет"),
+                    x + DreamUi.u(8),
+                    ly + DreamUi.u(10),
+                    Px.Weight.MEDIUM,
+                    DreamUi.u(12),
+                    DreamUi.FAINT);
+
+        // the chat
+        int cx = x + lw + DreamUi.u(14), cw = x + w - cx;
+        Px.round(g, cx, top, cw, bottom - top, DreamUi.u(12), 0x33000000);
+        Px.outline(g, cx, top, cw, bottom - top, DreamUi.u(12), DreamUi.EDGE);
+        int ow = DreamUi.u(130), oh = DreamUi.u(28);
+        DreamUi.secondary(
+                g,
+                cx + cw - ow - DreamUi.u(10),
+                top + DreamUi.u(10),
+                ow,
+                oh,
+                tr("Выйти из Discord"),
+                null,
+                this.hover("dc:out"),
+                true,
+                true);
+        this.hit(
+                "dc:out",
+                cx + cw - ow - DreamUi.u(10),
+                top + DreamUi.u(10),
+                ow,
+                oh,
+                net.dreamvisual.discord.DiscordChat::signOut);
+        var friend = net.dreamvisual.discord.DiscordChat.friend(open);
+        if (friend == null) {
+            this.emptyNote(g, cx, top + DreamUi.u(40), cw, tr("Выбери друга"), tr("Сообщения уходят в личку Discord"));
+            return;
+        }
+        Px.text(
+                g,
+                Px.ellipsize(friend.name(), Px.Weight.BOLD, DreamUi.u(16), cw - ow - DreamUi.u(40)),
+                cx + DreamUi.u(16),
+                top + DreamUi.u(14),
+                Px.Weight.BOLD,
+                DreamUi.u(16),
+                DreamUi.TEXT);
+        // the field and the send button
+        int fh = DreamUi.u(42), pad = DreamUi.u(10);
+        int fy = bottom - fh - pad;
+        int sw = DreamUi.u(42);
+        int fw = cw - pad * 3 - sw;
+        float fhv = this.hover("dc:field");
+        Px.round(g, cx + pad, fy, fw, fh, fh / 2, Px.a(0xFFFFFF, Math.round(12 + 10 * fhv)));
+        Px.outline(g, cx + pad, fy, fw, fh, fh / 2, this.dcTyping ? Px.a(DreamUi.accent(), 200) : DreamUi.EDGE);
+        int fs = DreamUi.u(13);
+        boolean empty = this.dcDraft.isEmpty();
+        String shown = empty ? tr("Написать") + " " + friend.name() : this.dcDraft;
+        // long drafts show their end, where the cursor is
+        String visible = shown;
+        int room = fw - DreamUi.u(36);
+        while (!empty && visible.length() > 1 && Px.textWidth(visible, Px.Weight.MEDIUM, fs) > room)
+            visible = visible.substring(1);
+        if (empty) visible = Px.ellipsize(shown, Px.Weight.MEDIUM, fs, room);
+        Px.text(
+                g,
+                visible,
+                cx + pad + DreamUi.u(18),
+                fy + (fh - fs) / 2,
+                Px.Weight.MEDIUM,
+                fs,
+                empty ? DreamUi.FAINT : DreamUi.TEXT);
+        if (this.dcTyping && (System.currentTimeMillis() / 500) % 2 == 0) {
+            int tx =
+                    cx + pad + DreamUi.u(18) + (empty ? 0 : Px.textWidth(visible, Px.Weight.MEDIUM, fs)) + DreamUi.u(1);
+            Px.rect(g, tx, fy + DreamUi.u(11), Math.max(1, DreamUi.u(2)), fh - DreamUi.u(22), DreamUi.accentText());
+        }
+        this.hit("dc:field", cx + pad, fy, fw, fh, () -> {
+            this.dcTyping = true;
+            this.searchFocused = false;
+        });
+        int sx = cx + pad * 2 + fw;
+        float shv = this.hover("dc:send");
+        Px.round(g, sx, fy, sw, fh, fh / 2, empty ? 0xFF1A1B21 : Px.mix(DreamUi.accent(), 0xFFFFFFFF, shv * 0.2F));
+        Px.icon(
+                g,
+                "chevron-right",
+                sx + (sw - DreamUi.u(16)) / 2,
+                fy + (fh - DreamUi.u(16)) / 2,
+                DreamUi.u(16),
+                empty ? DreamUi.FAINT : 0xFF0B0C10);
+        this.hit("dc:send", sx, fy, sw, fh, this::discordSend);
+
+        // the messages, newest at the bottom
+        int mTop = top + DreamUi.u(48), mBottom = fy - DreamUi.u(8);
+        int bubbleMax = Math.round(cw * 0.72F);
+        int ms = DreamUi.u(13), lh = DreamUi.u(17);
+        List<net.dreamvisual.discord.DiscordChat.Message> msgs = net.dreamvisual.discord.DiscordChat.chat(friend.id());
+        List<List<String>> lines = new ArrayList<>();
+        int total = 0;
+        for (var m : msgs) {
+            List<String> l = wrap(m.text(), Px.Weight.MEDIUM, ms, bubbleMax - DreamUi.u(24));
+            lines.add(l);
+            total += l.size() * lh + DreamUi.u(16) + DreamUi.u(6);
+        }
+        float cmax = Math.max(0, total - (mBottom - mTop));
+        this.dcChatTo = Mth.clamp(this.dcChatTo, 0, cmax);
+        this.dcChat = DreamUi.approach(this.dcChat, this.dcChatTo, dt * 14.0F);
+        g.enableScissor(cx, mTop, cx + cw, mBottom);
+        int by = mBottom + Math.round(this.dcChat);
+        long me = net.dreamvisual.discord.DiscordChat.me();
+        for (int i = msgs.size() - 1; i >= 0 && by > mTop; i--) {
+            var m = msgs.get(i);
+            List<String> l = lines.get(i);
+            int bh = l.size() * lh + DreamUi.u(16);
+            int bw = 0;
+            for (String s : l) bw = Math.max(bw, Px.textWidth(s, Px.Weight.MEDIUM, ms));
+            bw += DreamUi.u(24);
+            by -= bh;
+            boolean mine = m.author() == me;
+            int bx = mine ? cx + cw - pad - bw : cx + pad;
+            int fill = mine ? Px.a(DreamUi.accent(), m.pending() ? 60 : 110) : 0xFF1C1D24;
+            Px.round(g, bx, by, bw, bh, DreamUi.u(12), fill);
+            int ty = by + DreamUi.u(8);
+            for (String s : l) {
+                Px.text(g, s, bx + DreamUi.u(12), ty, Px.Weight.MEDIUM, ms, DreamUi.TEXT);
+                ty += lh;
+            }
+            by -= DreamUi.u(6);
+        }
+        g.disableScissor();
+        if (msgs.isEmpty())
+            Px.textCenter(
+                    g,
+                    tr("Сообщений пока нет"),
+                    cx + cw / 2,
+                    (mTop + mBottom) / 2,
+                    Px.Weight.MEDIUM,
+                    DreamUi.u(13),
+                    DreamUi.FAINT);
+    }
+
+    private void discordGate(GuiGraphics g, int x, int top, int w, net.dreamvisual.discord.DiscordChat.Phase ph) {
+        String head, line, button = null;
+        Runnable act = null;
+        switch (ph) {
+            case UNAVAILABLE -> {
+                head = tr("Discord-чат недоступен");
+                line = tr("Он есть в Windows-версии визуала из лаунчера");
+            }
+            case WAITING -> {
+                head = tr("Подтверди вход в Discord");
+                line = tr("В Discord открылось окно: нажми «Авторизовать»");
+                button = tr("Отмена");
+                act = net.dreamvisual.discord.DiscordChat::signOut;
+            }
+            case CONNECTING -> {
+                head = tr("Подключаюсь к Discord...");
+                line = tr("Загружаю друзей и сообщения");
+            }
+            case FAILED -> {
+                head = tr("Не получилось подключиться");
+                String p = net.dreamvisual.discord.DiscordChat.problem();
+                line = p == null ? tr("Проверь, что Discord запущен") : p;
+                button = tr("Повторить");
+                act = net.dreamvisual.discord.DiscordChat::signIn;
+            }
+            default -> {
+                head = tr("Личные сообщения Discord в игре");
+                String p = net.dreamvisual.discord.DiscordChat.problem();
+                line = p != null ? p : tr("Открой Discord на компьютере и войди: друзья и чаты появятся здесь");
+                button = tr("Войти через Discord");
+                act = net.dreamvisual.discord.DiscordChat::signIn;
+            }
+        }
+        this.emptyNote(
+                g,
+                x,
+                top + DreamUi.u(40),
+                w,
+                head,
+                Px.ellipsize(line, Px.Weight.MEDIUM, DreamUi.u(14), w - DreamUi.u(20)));
+        if (button != null) {
+            int bw = DreamUi.u(240), bh = DreamUi.u(46);
+            int bx = x + (w - bw) / 2, by = top + DreamUi.u(180);
+            DreamUi.primary(g, bx, by, bw, bh, button, null, this.hover("dc:gate"), true);
+            this.hit("dc:gate", bx, by, bw, bh, act);
+        }
+    }
+
+    private void discordSend() {
+        long to = net.dreamvisual.discord.DiscordChat.opened();
+        if (to == 0L || this.dcDraft.isBlank()) return;
+        net.dreamvisual.discord.DiscordChat.send(to, this.dcDraft);
+        this.dcDraft = "";
+        this.dcChat = this.dcChatTo = 0;
+        UiSound.play("select");
+    }
+
+    private void avatar(GuiGraphics g, net.dreamvisual.discord.DiscordChat.Friend f, int x, int y, int s) {
+        net.minecraft.resources.Identifier tex = net.dreamvisual.discord.DiscordChat.avatar(f);
+        if (tex != null) {
+            g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, tex, x, y, 0, 0, s, s, s, s, s, s);
+        } else {
+            Px.round(g, x, y, s, s, s / 2, Px.a(DreamUi.accent(), 60));
+            String l = f.name().isEmpty() ? "?" : f.name().substring(0, 1).toUpperCase(Locale.ROOT);
+            Px.textCenter(g, l, x + s / 2, y + (s - DreamUi.u(13)) / 2, Px.Weight.BOLD, DreamUi.u(13), DreamUi.TEXT);
+        }
+    }
+
+    /** Words into lines no wider than {@code max}; a word longer than a line is cut. */
+    private static List<String> wrap(String text, Px.Weight wt, int px, int max) {
+        List<String> out = new ArrayList<>();
+        for (String para : text.split("\n", -1)) {
+            StringBuilder line = new StringBuilder();
+            for (String word : para.split(" ")) {
+                String tryLine = line.isEmpty() ? word : line + " " + word;
+                if (Px.textWidth(tryLine, wt, px) <= max) {
+                    line.setLength(0);
+                    line.append(tryLine);
+                    continue;
+                }
+                if (!line.isEmpty()) out.add(line.toString());
+                line.setLength(0);
+                String w = word;
+                while (Px.textWidth(w, wt, px) > max && w.length() > 1) {
+                    int n = w.length();
+                    while (n > 1 && Px.textWidth(w.substring(0, n), wt, px) > max) n--;
+                    out.add(w.substring(0, n));
+                    w = w.substring(n);
+                }
+                line.append(w);
+            }
+            out.add(line.toString());
+        }
+        return out;
+    }
+
     private void emptyNote(GuiGraphics g, int x, int y, int w, String head, String line) {
         Px.textCenter(g, head, x + w / 2, y + DreamUi.u(60), Px.Weight.BOLD, DreamUi.u(20), DreamUi.TEXT);
         Px.textCenter(g, line, x + w / 2, y + DreamUi.u(92), Px.Weight.MEDIUM, DreamUi.u(14), DreamUi.MUTED);
@@ -1137,6 +1769,128 @@ public final class DreamPanel extends DreamScreen {
         return hv;
     }
 
+    /** Wardrobe, Models: the built-in models and the files in the models folder, each turning in its card. */
+    private void avatars(GuiGraphics g, int x, int top, int w, int bottom, float dt) {
+        net.dreamvisual.cosmetic.Avatars mod = net.dreamvisual.cosmetic.Avatars.get();
+        int bh = DreamUi.u(40), gap = DreamUi.u(10);
+        int bw = (w - gap * 2) / 3;
+        boolean on = mod.enabled();
+        DreamUi.secondary(g, x, top, bw, bh, tr("Папка с моделями"), null, this.hover("ava:folder"), true, false);
+        this.hit("ava:folder", x, top, bw, bh, () -> {
+            try {
+                java.nio.file.Files.createDirectories(net.dreamvisual.cosmetic.Avatars.folder());
+            } catch (Exception ignored) {
+                // opened anyway
+            }
+            net.minecraft.util.Util.getPlatform().openPath(net.dreamvisual.cosmetic.Avatars.folder());
+        });
+        DreamUi.secondary(
+                g, x + bw + gap, top, bw, bh, tr("Обновить"), "rotate-ccw", this.hover("ava:reload"), true, false);
+        this.hit("ava:reload", x + bw + gap, top, bw, bh, () -> {
+            net.dreamvisual.cosmetic.Avatars.refresh();
+            UiSound.play("select");
+        });
+        DreamUi.secondary(
+                g,
+                x + (bw + gap) * 2,
+                top,
+                bw,
+                bh,
+                tr(on ? "Снять модель" : "Модель снята"),
+                null,
+                this.hover("ava:off"),
+                on,
+                on);
+        if (on)
+            this.hit("ava:off", x + (bw + gap) * 2, top, bw, bh, () -> {
+                mod.setEnabled(false);
+                Config.dirty();
+            });
+        top += bh + DreamUi.u(10);
+        Px.text(
+                g,
+                Px.ellipsize(
+                        tr(
+                                "Клади .bbmodel из Blockbench или картинки .png/.jpg в папку и нажми «Обновить». Видишь только ты."),
+                        Px.Weight.MEDIUM,
+                        DreamUi.u(11),
+                        w),
+                x,
+                top,
+                Px.Weight.MEDIUM,
+                DreamUi.u(11),
+                DreamUi.FAINT);
+        top += DreamUi.u(24);
+
+        List<net.dreamvisual.cosmetic.Avatars.Entry> list = net.dreamvisual.cosmetic.Avatars.entries();
+        int cgap = DreamUi.u(14);
+        int minW = DreamUi.u(180);
+        int cols = Math.max(1, (w + cgap) / (minW + cgap));
+        int cw = (w - (cols - 1) * cgap) / cols;
+        int ch = Math.round(cw * 1.35F);
+        int rows = (list.size() + cols - 1) / cols;
+        float max = Math.max(0, rows * (ch + cgap) - cgap - (bottom - top));
+        this.scrollTo = Mth.clamp(this.scrollTo, 0, max);
+        this.scroll = DreamUi.approach(this.scroll, this.scrollTo, dt * 14.0F);
+        g.enableScissor(x - DreamUi.u(30), top - DreamUi.u(6), x + w + DreamUi.u(30), bottom);
+        for (int i = 0; i < list.size(); i++) {
+            var e = list.get(i);
+            int gx = x + (i % cols) * (cw + cgap);
+            int gy = top + (i / cols) * (ch + cgap) - Math.round(this.scroll);
+            if (gy + ch < top - DreamUi.u(6) || gy > bottom) continue;
+            g.nextStratum();
+            String key = "ava:" + e.key();
+            boolean worn = on && e.key().equals(mod.file.get());
+            float hv = this.garment(g, key, gx, gy, cw, ch, worn, tr(e.title()));
+            float walk = this.lit.getOrDefault(key + ":walk", 0.0F);
+            walk = DreamUi.approach(walk, hv > 0.5F ? 1.0F : 0.0F, dt * 4.0F);
+            this.lit.put(key + ":walk", walk);
+            float yaw = (float) (Math.sin(System.currentTimeMillis() / 1600.0 + i) * 30.0);
+            boolean drawn = net.dreamvisual.cosmetic.AvatarPreview.draw(
+                    g,
+                    e.key(),
+                    gx + DreamUi.u(10),
+                    gy + DreamUi.u(10),
+                    cw - DreamUi.u(20),
+                    ch - DreamUi.u(60),
+                    yaw,
+                    walk,
+                    top,
+                    bottom);
+            if (!drawn)
+                Px.textCenter(
+                        g,
+                        tr("Не открылась"),
+                        gx + cw / 2,
+                        gy + ch / 2 - DreamUi.u(20),
+                        Px.Weight.MEDIUM,
+                        DreamUi.u(12),
+                        DreamUi.FAINT);
+            String kind =
+                    e.key().startsWith("builtin:") ? tr("Встроенная") : e.picture() ? tr("Картинка") : "Blockbench";
+            Px.text(
+                    g,
+                    kind,
+                    gx + DreamUi.u(16),
+                    gy + ch - DreamUi.u(56),
+                    Px.Weight.MEDIUM,
+                    DreamUi.u(10),
+                    DreamUi.FAINT);
+            int hy = Math.max(gy, top), hh = Math.min(gy + ch, bottom) - hy;
+            if (hh > 0)
+                this.hit(key, gx, hy, cw, hh, () -> {
+                    if (worn) mod.setEnabled(false);
+                    else {
+                        mod.file.set(e.key());
+                        mod.setEnabled(true);
+                    }
+                    Config.dirty();
+                    UiSound.play("select");
+                });
+        }
+        g.disableScissor();
+    }
+
     private void wardrobe(GuiGraphics g, int x, int top, int w, int bottom, float dt) {
         int cx = x;
         for (int i = 0; i < WARD.length; i++) {
@@ -1155,6 +1909,10 @@ public final class DreamPanel extends DreamScreen {
         top += DreamUi.u(52);
         if (ward == 6) {
             this.gloves(g, x, top, w, bottom, dt);
+            return;
+        }
+        if (ward == 7) {
+            this.avatars(g, x, top, w, bottom, dt);
             return;
         }
         int gap = DreamUi.u(14);
@@ -1400,42 +2158,19 @@ public final class DreamPanel extends DreamScreen {
             });
             sx += ss + DreamUi.u(10);
         }
+        // the animations switch on its own line under the accents, so the page fits the Click GUI's narrow window
+        top += DreamUi.u(46);
         float ahv = this.hover("theme:anim");
         int swW = DreamUi.u(46), swH = DreamUi.u(26);
-        Px.textRight(
-                g,
-                tr("Анимации"),
-                x + w - swW - DreamUi.u(14),
-                top + DreamUi.u(8),
-                Px.Weight.SEMIBOLD,
-                DreamUi.u(16),
-                DreamUi.TEXT);
-        this.switchControl(
-                g, x + w - swW, top + DreamUi.u(4), swW, swH, net.dreamvisual.core.Theme.animations ? 1.0F : 0.0F, ahv);
-        this.hit("theme:anim", x + w - swW - DreamUi.u(130), top, swW + DreamUi.u(130), DreamUi.u(34), () -> {
+        Px.text(g, tr("Анимации"), x, top + DreamUi.u(4), Px.Weight.SEMIBOLD, DreamUi.u(16), DreamUi.TEXT);
+        int ax = x + Px.textWidth(tr("Анимации"), Px.Weight.SEMIBOLD, DreamUi.u(16)) + DreamUi.u(16);
+        this.switchControl(g, ax, top, swW, swH, net.dreamvisual.core.Theme.animations ? 1.0F : 0.0F, ahv);
+        this.hit("theme:anim", x, top - DreamUi.u(4), ax + swW - x, DreamUi.u(34), () -> {
             net.dreamvisual.core.Theme.animations = !net.dreamvisual.core.Theme.animations;
             Modules.PREFS.animations.set(net.dreamvisual.core.Theme.animations);
             Config.dirty();
         });
-        // which menu the menu key opens: the minimal click menu or this one
-        int animLabel = Px.textWidth(tr("Анимации"), Px.Weight.SEMIBOLD, DreamUi.u(16));
-        int mx2 = x + w - swW - DreamUi.u(14) - animLabel - DreamUi.u(36) - swW;
-        float mhv = this.hover("theme:minimal");
-        boolean minimal = Modules.PREFS.style.index() == 0;
-        Px.textRight(
-                g,
-                tr("Минимальное меню"),
-                mx2 - DreamUi.u(14),
-                top + DreamUi.u(8),
-                Px.Weight.SEMIBOLD,
-                DreamUi.u(16),
-                DreamUi.TEXT);
-        this.switchControl(g, mx2, top + DreamUi.u(4), swW, swH, minimal ? 1.0F : 0.0F, mhv);
-        this.hit("theme:minimal", mx2 - DreamUi.u(200), top, swW + DreamUi.u(200), DreamUi.u(34), () -> {
-            Modules.PREFS.style.set(minimal ? "Dream" : "Минимал");
-            Config.dirty();
-        });
-        top += DreamUi.u(58);
+        top += DreamUi.u(48);
 
         net.dreamvisual.core.Theme.Palette[] all = net.dreamvisual.core.Theme.PALETTES;
         int gap = DreamUi.u(14);
@@ -2217,6 +2952,8 @@ public final class DreamPanel extends DreamScreen {
         this.editing = null;
         this.searchFocused = false;
         this.naming = false;
+        this.catTyping = false;
+        this.dcTyping = false;
         if (e.button() == 1) {
             for (Card c : this.cards) {
                 if (x >= c.x && y >= c.y && x < c.x + c.w && y < c.y + c.h) {
@@ -2305,6 +3042,14 @@ public final class DreamPanel extends DreamScreen {
             }
             return true;
         }
+        if (page == 9 && this.search.isEmpty()) {
+            if (px >= this.dcListX
+                    && px < this.dcListX + this.dcListW
+                    && py >= this.dcListY
+                    && py < this.dcListY + this.dcListH) this.dcFriendsTo -= (float) sy * DreamUi.u(100);
+            else this.dcChatTo += (float) sy * DreamUi.u(80);
+            return true;
+        }
         if (this.open != null
                 && px >= this.drawerX
                 && px < this.drawerX + this.drawerW
@@ -2339,6 +3084,33 @@ public final class DreamPanel extends DreamScreen {
                 Config.dirty();
             } else if (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER || k == GLFW.GLFW_KEY_ESCAPE) {
                 this.editing = null;
+            }
+            return true;
+        }
+        if (this.dcTyping) {
+            if (k == GLFW.GLFW_KEY_BACKSPACE && !this.dcDraft.isEmpty()) {
+                this.dcDraft = this.dcDraft.substring(0, this.dcDraft.offsetByCodePoints(this.dcDraft.length(), -1));
+            } else if (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER) {
+                this.discordSend();
+            } else if (k == GLFW.GLFW_KEY_V && e.hasControlDown()) {
+                String clip = this.minecraft.keyboardHandler.getClipboard().replace('\r', ' ');
+                this.dcDraft =
+                        (this.dcDraft + clip).substring(0, Math.min(2000, this.dcDraft.length() + clip.length()));
+            } else if (k == GLFW.GLFW_KEY_ESCAPE) {
+                this.dcTyping = false;
+            }
+            return true;
+        }
+        if (this.catTyping) {
+            if (k == GLFW.GLFW_KEY_BACKSPACE && !this.catQuery.isEmpty()) {
+                this.catQuery =
+                        this.catQuery.substring(0, this.catQuery.offsetByCodePoints(this.catQuery.length(), -1));
+                this.catEdited = System.currentTimeMillis();
+            } else if (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER) {
+                this.catEdited = 0L; // search right away
+                this.catTyping = false;
+            } else if (k == GLFW.GLFW_KEY_ESCAPE) {
+                this.catTyping = false;
             }
             return true;
         }
@@ -2394,6 +3166,17 @@ public final class DreamPanel extends DreamScreen {
             return true;
         }
         if (this.capture != null) return true;
+        if (this.dcTyping) {
+            if (this.dcDraft.length() < 2000) this.dcDraft += s;
+            return true;
+        }
+        if (this.catTyping) {
+            if (this.catQuery.length() < 48) {
+                this.catQuery += s;
+                this.catEdited = System.currentTimeMillis();
+            }
+            return true;
+        }
         if (this.naming) {
             if (this.cfgName.length() < 32 && !"\\/:*?\"<>|".contains(s)) this.cfgName += s;
             return true;

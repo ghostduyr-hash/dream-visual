@@ -214,7 +214,7 @@ public final class ClickGui extends DreamScreen {
         this.hit("click:close", csx, csy, cs, cs, this::onClose);
         ww -= cs + u(10);
         // the search
-        int sh = u(32), sw = Math.min(u(300), ww - sideW - u(200));
+        int sh = u(32), sw = Math.min(u(360), ww - sideW - u(60));
         int sx = x + sideW + u(18), sy = y + (bh - sh) / 2;
         boolean focus = !this.search.isEmpty();
         Px.round(g, sx, sy, sw, sh, sh / 2, focus ? 0xFF1A1B24 : 0xFF14151B);
@@ -233,18 +233,15 @@ public final class ClickGui extends DreamScreen {
             int cx = sx + u(32) + Px.textWidth(this.search, Px.Weight.MEDIUM, u(12.5)) + u(2);
             Px.rect(g, cx, sy + u(8), Math.max(1, u(1.5)), sh - u(16), DreamUi.accent());
         }
-        // the full Dream menu, right
-        String full = tr("Полное меню");
-        int fw = Px.textWidth(full, Px.Weight.SEMIBOLD, Math.round(sh * 0.36F)) + u(30);
-        int fx = x + ww - u(4) - fw, fy = y + (bh - sh) / 2;
-        float hv = this.hover("click:full");
-        DreamUi.secondary(g, fx, fy, fw, sh, full, null, hv, true, false);
-        this.hit("click:full", fx, fy, fw, sh, () -> this.minecraft.setScreen(new DreamPanel(this.parent)));
     }
 
     private void sideBar(GuiGraphics g, int x, int y, int w, int h, float dt) {
         Px.text(g, tr("Модули").toUpperCase(Locale.ROOT), x + u(22), y + u(14), Px.Weight.BOLD, u(10), DreamUi.FAINT);
-        int ry = y + u(32), rh = u(28);
+        // the rows shrink a little when the window is short, so the categories and the seven style pages all fit
+        int cats = 0;
+        for (Category c : Category.values()) if (!this.modules(c, "").isEmpty()) cats++;
+        int room = h - u(32) - u(30) - u(36);
+        int ry = y + u(32), rh = Math.max(u(20), Math.min(u(28), room / (cats + 7) - u(2)));
         int total = 0;
         for (Module m : Modules.everything()) if (m != Modules.PREFS && m.enabled()) total++;
         // foot: how much is on
@@ -324,7 +321,13 @@ public final class ClickGui extends DreamScreen {
         Px.text(g, tr("Стиль").toUpperCase(Locale.ROOT), x + u(22), ry + u(4), Px.Weight.BOLD, u(10), DreamUi.FAINT);
         ry += u(20);
         String[][] pages = {
-            {"a.cosmetics", "Гардероб", "3"}, {"a.sparkle", "Effect Studio", "4"}, {"a.presets", "Конфиги", "6"}
+            {"a.cosmetics", "Гардероб", "3"},
+            {"palette", "Темы", "5"},
+            {"a.sparkle", "Effect Studio", "4"},
+            {"a.presets", "Конфиги", "6"},
+            {"command", "Lua", "7"},
+            {"download", "Каталог", "8"},
+            {"users", "Discord", "9"}
         };
         for (String[] p : pages) {
             String key = "page:" + p[2];
@@ -348,7 +351,7 @@ public final class ClickGui extends DreamScreen {
             int col = Px.mix(Px.mix(Px.mix(DreamUi.MUTED, DreamUi.TEXT, 0.7F), DreamUi.TEXT, hv), DreamUi.TEXT, s);
             Px.icon(
                     g,
-                    p[0],
+                    Px.hasIcon("a." + p[0]) ? "a." + p[0] : p[0],
                     bx + u(14),
                     ry + (rh - u(14)) / 2,
                     u(14),
@@ -364,11 +367,16 @@ public final class ClickGui extends DreamScreen {
         int x = this.cx0, y = this.cy0, w = this.cw0, h = this.ch0;
         if (!this.search.isEmpty()) this.closePage();
         if (this.page != null) {
-            String[] head = this.pageId == 4
-                    ? new String[] {"Effect Studio", "Смотри эффект в деле и настраивай его"}
-                    : this.pageId == 6
-                            ? new String[] {"Конфиги", "Сохраняй свои настройки и переключайся между ними"}
-                            : new String[] {"Гардероб", "Плащи, ножи, оружие и аксессуары"};
+            String[] head =
+                    switch (this.pageId) {
+                        case 4 -> new String[] {"Effect Studio", "Смотри эффект в деле и настраивай его"};
+                        case 5 -> new String[] {"Темы", "Палитра и акцент интерфейса"};
+                        case 6 -> new String[] {"Конфиги", "Сохраняй свои настройки и переключайся между ними"};
+                        case 7 -> new String[] {"Lua", "Свои скрипты: функции, которые пишешь сам"};
+                        case 8 -> new String[] {"Каталог", "Ресурспаки, шейдеры и моды с Modrinth прямо в игре"};
+                        case 9 -> new String[] {"Discord", "Личные сообщения друзьям, не выходя из игры"};
+                        default -> new String[] {"Гардероб", "Плащи, ножи, оружие и аксессуары"};
+                    };
             Px.text(g, tr(head[0]), x, y + u(4), Px.Weight.BOLD, u(21), DreamUi.TEXT);
             Px.text(g, tr(head[1]), x, y + u(29), Px.Weight.MEDIUM, u(11), DreamUi.FAINT);
             this.px0 = x;
@@ -581,7 +589,8 @@ public final class ClickGui extends DreamScreen {
 
     private static List<Setting<?>> settings(Module m) {
         List<Setting<?>> out = new ArrayList<>();
-        for (Setting<?> s : m.settings) if (s.visible()) out.add(s);
+        // sizes are chosen where they are used (the enchant picker, the hand sizes), not in a list
+        for (Setting<?> s : m.settings) if (s.visible() && !(s instanceof Setting.Sizes)) out.add(s);
         return out;
     }
 
@@ -595,6 +604,7 @@ public final class ClickGui extends DreamScreen {
         if (s instanceof Setting.Num) return u(34);
         if (s instanceof Setting.Colour c && c == this.palette) return u(24) + u(52);
         if (s instanceof Setting.Action) return u(30);
+        if (s instanceof Setting.Items it) return u(24) * (1 + it.entries.size());
         return u(24);
     }
 
@@ -766,18 +776,85 @@ public final class ClickGui extends DreamScreen {
                     fs,
                     DreamUi.TEXT);
             if (clickable) this.hit(key, x, by, w, bh, () -> a.run.run());
-        } else {
-            // sets of blocks, items and sizes are picked in the full menu
+        } else if (s instanceof Setting.Blocks bl) {
+            // a set of blocks: its own picker, back here when done
             Px.text(
                     g,
-                    Px.ellipsize(name, Px.Weight.MEDIUM, fs, w - u(70)),
+                    Px.ellipsize(name, Px.Weight.MEDIUM, fs, w - u(90)),
                     x,
                     y + (h - fs) / 2,
                     Px.Weight.MEDIUM,
                     fs,
                     label);
-            Px.textRight(g, tr("открыть ›"), x + w, y + (h - fs) / 2, Px.Weight.MEDIUM, fs, DreamUi.accentText());
-            if (clickable) this.hit(key, x, y, w, h, () -> this.minecraft.setScreen(new DreamPanel(this).showing(m)));
+            Px.textRight(
+                    g,
+                    bl.get().size() + "  ·  " + tr("выбрать ›"),
+                    x + w,
+                    y + (h - fs) / 2,
+                    Px.Weight.MEDIUM,
+                    fs,
+                    DreamUi.accentText());
+            if (clickable)
+                this.hit(
+                        key,
+                        x,
+                        y,
+                        w,
+                        h,
+                        () -> this.minecraft.setScreen(new net.dreamvisual.gui.BlockPickerScreen(this, name, bl)));
+        } else if (s instanceof Setting.Items it) {
+            // a list to pick from: its name and count, then one switch per entry
+            int lh = u(24);
+            Px.text(
+                    g,
+                    Px.ellipsize(name, Px.Weight.MEDIUM, fs, w - u(60)),
+                    x,
+                    y + (lh - fs) / 2,
+                    Px.Weight.MEDIUM,
+                    fs,
+                    label);
+            Px.textRight(
+                    g,
+                    it.count() + " / " + it.entries.size(),
+                    x + w,
+                    y + (lh - fs) / 2,
+                    Px.Weight.SEMIBOLD,
+                    fs,
+                    DreamUi.FAINT);
+            int ey = y + lh;
+            for (Setting.Items.Entry e : it.entries) {
+                String ek = key + ":" + e.key();
+                boolean sel = it.on(e.key());
+                float ehv = this.hover(ek);
+                Px.text(
+                        g,
+                        Px.ellipsize(Lang.tr(e.name()), Px.Weight.MEDIUM, fs, w - u(56)),
+                        x + u(12),
+                        ey + (lh - fs) / 2,
+                        Px.Weight.MEDIUM,
+                        fs,
+                        Px.mix(DreamUi.MUTED, DreamUi.TEXT, ehv));
+                float on = this.approach(ek + ":on", sel ? 1.0F : 0.0F, 0.25F);
+                int sw = u(24), sh = u(13);
+                int sx = x + w - sw, sy = ey + (lh - sh) / 2;
+                Px.round(g, sx, sy, sw, sh, sh / 2, Px.mix(0xFF23252F, DreamUi.accent(), on));
+                int ks = sh - u(4);
+                Px.round(
+                        g,
+                        sx + u(2) + Math.round((sw - u(4) - ks) * on),
+                        sy + u(2),
+                        ks,
+                        ks,
+                        ks / 2,
+                        Px.mix(0xFF8A8D99, 0xFFFFFFFF, on));
+                if (ey >= top - u(2) && ey + lh <= bottom + u(2))
+                    this.hit(ek, x, ey, w, lh, () -> {
+                        it.toggle(e.key());
+                        UiSound.play(it.on(e.key()) ? "toggle_on" : "toggle_off");
+                        Config.dirty();
+                    });
+                ey += lh;
+            }
         }
     }
 
